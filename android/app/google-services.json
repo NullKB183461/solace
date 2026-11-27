@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "52730136132",
+    "project_id": "solace-4a792",
+    "storage_bucket": "solace-4a792.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:52730136132:android:a74eae44846108449c5e11",
+        "android_client_info": {
+          "package_name": "com.example.solace"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAsXtu5q6VdkQClM-jr1u7WnZkcb4yMlDI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

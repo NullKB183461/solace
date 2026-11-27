@@ -13,7 +13,7 @@ Future<T?> showSoftSheet<T>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withOpacity(0.35),
+    barrierColor: Colors.black.withValues(alpha: 0.35),
     builder: (ctx) {
       final p = ctx.palette;
       return Padding(
