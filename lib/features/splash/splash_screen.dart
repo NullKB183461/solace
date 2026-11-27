@@ -100,6 +100,12 @@ class _SplashScreenState extends State<SplashScreen>
 
   bool _started = false;
 
+  // Opacity of the whole splash. Stays at 1 until the next route is pushed,
+  // then follows that route's animation in reverse so the splash dissolves
+  // out while the next screen dissolves in (instead of sitting underneath it).
+  Animation<double> _exit = kAlwaysCompleteAnimation;
+  CurvedAnimation? _exitCurve;
+
   @override
   void initState() {
     super.initState();
@@ -147,17 +153,33 @@ class _SplashScreenState extends State<SplashScreen>
     await Future.wait([Future<void>.delayed(widget.minDuration), _loadApp()]);
     if (!mounted) return;
     // Gentle dissolve into the next screen while the sky keeps drifting.
-    Navigator.of(context).pushReplacement(
-      SoftPageRoute<void>(
-        builder: widget.nextBuilder,
-        duration: const Duration(milliseconds: 1100),
-        slide: false,
-      ),
+    final route = SoftPageRoute<void>(
+      builder: widget.nextBuilder,
+      duration: const Duration(milliseconds: 1100),
+      slide: false,
     );
+    Navigator.of(context).pushReplacement(route);
+
+    // The splash is the app's home route (a MaterialPageRoute), so the
+    // fade-out in SoftPageRoute's secondary animation never reaches it.
+    // Fade it out here, in step with the incoming route.
+    final incoming = route.animation;
+    if (incoming != null && mounted) {
+      setState(() {
+        // Finish fading out within the first ~40% of the hand-off, so the
+        // splash text is gone before the next screen's text is fully in.
+        _exitCurve = CurvedAnimation(
+          parent: incoming,
+          curve: const Interval(0.0, 0.4, curve: Curves.easeOut),
+        );
+        _exit = ReverseAnimation(_exitCurve!);
+      });
+    }
   }
 
   @override
   void dispose() {
+    _exitCurve?.dispose();
     _intro.dispose();
     _clock.dispose();
     super.dispose();
@@ -166,126 +188,129 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [SolaceColors.lavender, SolaceColors.cream],
-            stops: [0.0, 0.8],
+      body: FadeTransition(
+        opacity: _exit,
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [SolaceColors.lavender, SolaceColors.cream],
+              stops: [0.0, 0.8],
+            ),
           ),
-        ),
-        child: Stack(
-          children: [
-            // Sky: stars + tiny moons, then far clouds.
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _StarsPainter(
-                  stars: _stars,
-                  clock: _clock,
-                  intro: _intro,
+          child: Stack(
+            children: [
+              // Sky: stars + tiny moons, then far clouds.
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _StarsPainter(
+                    stars: _stars,
+                    clock: _clock,
+                    intro: _intro,
+                  ),
                 ),
               ),
-            ),
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _CloudsPainter(
-                  clouds: _backClouds,
-                  clock: _clock,
-                  reveal: _sky,
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _CloudsPainter(
+                    clouds: _backClouds,
+                    clock: _clock,
+                    reveal: _sky,
+                  ),
                 ),
               ),
-            ),
 
-            // Hero: floating bubble + name + tagline.
-            SafeArea(
-              child: SizedBox.expand(
-                child: Column(
-                  children: [
-                    const Spacer(flex: 4),
-                    SizedBox(
-                      width: 168,
-                      height: 168,
-                      child: CustomPaint(
-                        painter: _LogoPainter(
-                          bubble: _bubble,
-                          moon: _moon,
-                          clock: _clock,
+              // Hero: floating bubble + name + tagline.
+              SafeArea(
+                child: SizedBox.expand(
+                  child: Column(
+                    children: [
+                      const Spacer(flex: 4),
+                      SizedBox(
+                        width: 168,
+                        height: 168,
+                        child: CustomPaint(
+                          painter: _LogoPainter(
+                            bubble: _bubble,
+                            moon: _moon,
+                            clock: _clock,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 30),
-                    FadeTransition(
-                      opacity: _text,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 32),
-                        child: Column(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(left: 6),
-                              child: Text(
-                                'Solace',
-                                style: GoogleFonts.nunito(
-                                  fontSize: 44,
-                                  fontWeight: FontWeight.w300,
-                                  letterSpacing: 6,
-                                  color: SolaceColors.deepOlive,
+                      const SizedBox(height: 30),
+                      FadeTransition(
+                        opacity: _text,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: Column(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: Text(
+                                  'Solace',
+                                  style: GoogleFonts.nunito(
+                                    fontSize: 44,
+                                    fontWeight: FontWeight.w300,
+                                    letterSpacing: 6,
+                                    color: SolaceColors.deepOlive,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              'A little comfort, whenever you need it.',
-                              textAlign: TextAlign.center,
-                              style: GoogleFonts.nunito(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w400,
-                                fontStyle: FontStyle.italic,
-                                letterSpacing: 0.3,
-                                height: 1.4,
-                                color: SolaceColors.tagline,
+                              const SizedBox(height: 10),
+                              Text(
+                                'A little comfort, whenever you need it.',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.nunito(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w400,
+                                  fontStyle: FontStyle.italic,
+                                  letterSpacing: 0.3,
+                                  height: 1.4,
+                                  color: SolaceColors.tagline,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    const Spacer(flex: 5),
-                  ],
+                      const Spacer(flex: 5),
+                    ],
+                  ),
                 ),
               ),
-            ),
 
-            // Near clouds sit in front of everything, along the bottom.
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _CloudsPainter(
-                  clouds: _frontClouds,
-                  clock: _clock,
-                  reveal: _sky,
+              // Near clouds sit in front of everything, along the bottom.
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _CloudsPainter(
+                    clouds: _frontClouds,
+                    clock: _clock,
+                    reveal: _sky,
+                  ),
                 ),
               ),
-            ),
 
-            // Loader dots resting on the clouds.
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 64),
-                  child: Center(
-                    child: FadeTransition(
-                      opacity: _text,
-                      child: const _TypingDots(),
+              // Loader dots resting on the clouds.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 64),
+                    child: Center(
+                      child: FadeTransition(
+                        opacity: _text,
+                        child: const _TypingDots(),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
