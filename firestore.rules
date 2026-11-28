@@ -147,9 +147,11 @@ service cloud.firestore {
       }
 
       // ----------------------------------------------------- daily analyses
-      // Backend-only for now: not readable or writable by any client.
+      // Written only by the scheduled backend analysis. The owner may read
+      // their own analyses (shown in the Mood calendar's day details).
       match /daily_analyses/{analysisId} {
-        allow read, write: if false;
+        allow read: if isOwner(uid);
+        allow write: if false;
       }
 
       // --------------------------------------------------------- daily quote

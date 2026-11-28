@@ -8,6 +8,7 @@ import '../../data/firebase/firebase_chat.dart';
 import '../../data/firebase/firebase_quote_repository.dart';
 import '../../data/firebase/firebase_session.dart';
 import '../../data/firebase/firestore_entry_repositories.dart';
+import '../../data/firebase/firestore_insight_repository.dart';
 import '../constants/app_config.dart';
 
 /// Single place that decides which implementations the app uses.
@@ -21,6 +22,7 @@ class AppDependencies {
     required this.quotes,
     required this.settings,
     required this.accountData,
+    required this.insights,
   });
 
   final AuthRepository auth;
@@ -31,6 +33,7 @@ class AppDependencies {
   final QuoteRepository quotes;
   final SettingsRepository settings;
   final AccountDataService accountData;
+  final InsightRepository insights;
 
   /// Real Firebase Auth, Firestore and Cloud Functions. Private API keys
   /// live only in the backend; the app calls authenticated functions.
@@ -56,6 +59,7 @@ class AppDependencies {
       quotes: FirebaseQuoteRepository(session, functions),
       settings: FirestoreSettingsRepository(session),
       accountData: CloudAccountDataService(functions),
+      insights: FirestoreInsightRepository(session),
     );
   }
 }

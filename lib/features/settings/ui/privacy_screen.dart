@@ -7,6 +7,7 @@ import '../../../core/di/app_dependencies.dart';
 import '../../../shared/shared.dart';
 import '../../ai_companion/cubit/chat_cubit.dart';
 import '../../home/cubit/quote_cubit.dart';
+import '../../mood_tracking/cubit/insight_cubit.dart';
 import '../../journal/cubit/journal_cubit.dart';
 import '../../mood_tracking/cubit/mood_cubit.dart';
 import '../cubit/settings_cubit.dart';
@@ -65,6 +66,7 @@ class PrivacyScreen extends StatelessWidget {
     final mood = context.read<MoodCubit>();
     final chat = context.read<ChatCubit>();
     final quote = context.read<QuoteCubit>();
+    final insights = context.read<InsightCubit>();
     try {
       await service.deleteAllContent();
     } catch (_) {
@@ -80,6 +82,7 @@ class PrivacyScreen extends StatelessWidget {
     journal.reset();
     mood.reset();
     quote.reset();
+    insights.reset();
     await Future.wait([journal.load(), mood.load(), chat.start(), quote.load()]);
     if (context.mounted) {
       AppSnack.show(

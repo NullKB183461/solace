@@ -261,7 +261,10 @@ async function main() {
   console.log(`      patterns: ${(an.get("analysis.possiblePatterns") ?? []).map((p) => `${p.pattern} [${p.confidence}]`).join(" | ")}`);
   const run2 = await runDailyAnalysis({ uid: A.uid, dateKey: today, offsetMinutes: OFFSET, apiKey, model: models.analysis });
   check("analysis: second run skipped (no duplicate)", run2.status === "skipped", run2.reason);
-  check("analysis: client cannot read analyses", (await clientRead(A, `users/${A.uid}/daily_analyses/${today}`)) === 403);
+  check("analysis: owner can read own analysis (Mood calendar)", (await clientRead(A, `users/${A.uid}/daily_analyses/${today}`)) === 200);
+  check("analysis: other user cannot read it", (await clientRead(B, `users/${A.uid}/daily_analyses/${today}`)) === 403);
+  check("analysis: client cannot write analyses",
+    (await clientWrite(A, `users/${A.uid}/daily_analyses/2020-01-01`, { status: "completed" })) === 403);
 
   const yesterdayB = localDateKey(new Date(Date.now() - 86400000), OFFSET);
   const runB = await runDailyAnalysis({ uid: B.uid, dateKey: yesterdayB, offsetMinutes: OFFSET, apiKey, model: models.analysis });

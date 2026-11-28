@@ -9,6 +9,7 @@ import 'features/authentication/cubit/auth_cubit.dart';
 import 'features/authentication/ui/sign_in_screen.dart';
 import 'features/home/cubit/quote_cubit.dart';
 import 'features/journal/cubit/journal_cubit.dart';
+import 'features/mood_tracking/cubit/insight_cubit.dart';
 import 'features/mood_tracking/cubit/mood_cubit.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/settings/cubit/settings_cubit.dart';
@@ -34,6 +35,7 @@ class SolaceApp extends StatelessWidget {
           BlocProvider(create: (_) => JournalCubit(dependencies.journal)),
           BlocProvider(create: (_) => MoodCubit(dependencies.mood)),
           BlocProvider(create: (_) => QuoteCubit(dependencies.quotes)),
+          BlocProvider(create: (_) => InsightCubit(dependencies.insights)),
           BlocProvider(
             create: (_) => ChatCubit(dependencies.chat, dependencies.ai),
           ),
@@ -77,6 +79,8 @@ class _SessionSync extends StatelessWidget {
         final chat = context.read<ChatCubit>();
         final quote = context.read<QuoteCubit>();
         final settings = context.read<SettingsCubit>();
+        // Analyses load per month from the Mood calendar; always start clean.
+        context.read<InsightCubit>().reset();
         if (auth.user != null) {
           journal.load();
           mood.load();
