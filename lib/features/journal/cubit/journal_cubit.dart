@@ -99,9 +99,8 @@ class JournalState {
 }
 
 class JournalCubit extends Cubit<JournalState> {
-  JournalCubit(this._repository) : super(const JournalState()) {
-    load();
-  }
+  /// Loaded by the session listener in app.dart once a user is signed in.
+  JournalCubit(this._repository) : super(const JournalState());
 
   final JournalRepository _repository;
 
@@ -141,6 +140,9 @@ class JournalCubit extends Cubit<JournalState> {
     await _repository.clear();
     emit(state.copyWith(entries: const []));
   }
+
+  /// Forgets the previous user's entries (sign-out / data deletion).
+  void reset() => emit(const JournalState());
 
   void setQuery(String value) => emit(state.copyWith(query: value));
   void setMoodFilter(Mood? mood) => emit(

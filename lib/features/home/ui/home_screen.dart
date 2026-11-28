@@ -11,6 +11,7 @@ import '../../journal/ui/journal_editor_screen.dart';
 import '../../journal/ui/widgets/entry_card.dart';
 import '../../mood_tracking/cubit/mood_cubit.dart';
 import '../../shell/nav_cubit.dart';
+import '../cubit/quote_cubit.dart';
 import 'widgets/daily_progress_card.dart';
 import 'widgets/home_skeleton.dart';
 import 'widgets/mood_summary_card.dart';
@@ -18,9 +19,12 @@ import 'widgets/mood_summary_card.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
+  /// Pull-to-refresh reloads entries; the quote only changes once its
+  /// 24-hour cycle has ended.
   Future<void> _refresh(BuildContext context) => Future.wait([
     context.read<JournalCubit>().load(),
     context.read<MoodCubit>().load(),
+    context.read<QuoteCubit>().refreshIfExpired(),
   ]);
 
   @override
@@ -154,16 +158,30 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// Daily Reflection Quote (API Ninjas via the backend). The same quote stays
+/// for its whole 24-hour cycle; offline it shows the saved quote.
 class _ReflectionCard extends StatelessWidget {
   const _ReflectionCard();
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final now = DateTime.now();
-    final dayOfYear = now.difference(DateTime(now.year, 1, 1)).inDays;
-    final prompts = AppContent.reflectionPrompts;
-    final prompt = prompts[dayOfYear % prompts.length];
+    final quoteState = context.watch<QuoteCubit>().state;
+    final quote = quoteState.quote;
+    final loading = quote == null && quoteState.status == LoadStatus.loading;
+
+    String? note;
+    if (quote?.origin == QuoteOrigin.stale) {
+      note = "You're offline, so this is your last saved quote.";
+    } else if (quote?.origin == QuoteOrigin.fallback ||
+        (quote == null && quoteState.status == LoadStatus.error)) {
+      note = "Couldn't load today's quote, so here's one to sit with.";
+    }
+
+    final text = quote?.quote ?? AppContent.quotes.first;
+    final prompt = quote == null
+        ? AppContent.reflectionPrompts.first
+        : 'Reflecting on "${quote.quote}"${quote.hasAuthor ? ' (${quote.author})' : ''}';
 
     return SoftCard(
       padding: const EdgeInsets.all(20),
@@ -201,13 +219,37 @@ class _ReflectionCard extends StatelessWidget {
               const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.only(right: 40),
-                child: Text(
-                  prompt,
-                  style: context.text.headlineSmall?.copyWith(
-                    fontStyle: FontStyle.italic,
-                    height: 1.25,
-                  ),
-                ),
+                child: loading
+                    ? const _QuoteSkeleton()
+                    : AnimatedSwitcher(
+                        duration: AppMotion.medium,
+                        child: Column(
+                          key: ValueKey(text),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '“$text”',
+                              style: context.text.headlineSmall?.copyWith(
+                                fontStyle: FontStyle.italic,
+                                height: 1.25,
+                              ),
+                            ),
+                            if (quote?.hasAuthor ?? false) ...[
+                              const SizedBox(height: 10),
+                              Text(
+                                '— ${quote!.author}',
+                                style: context.text.bodyMedium?.copyWith(
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                            ],
+                            if (note != null) ...[
+                              const SizedBox(height: 8),
+                              Text(note, style: context.text.bodySmall),
+                            ],
+                          ],
+                        ),
+                      ),
               ),
               const SizedBox(height: 18),
               AppButton(
@@ -215,14 +257,45 @@ class _ReflectionCard extends StatelessWidget {
                 icon: Icons.edit_rounded,
                 compact: true,
                 expand: false,
-                onPressed: () => AppRouter.push(
-                  context,
-                  JournalEditorScreen(prompt: prompt),
-                ),
+                onPressed: loading
+                    ? null
+                    : () => AppRouter.push(
+                        context,
+                        JournalEditorScreen(prompt: prompt),
+                      ),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _QuoteSkeleton extends StatelessWidget {
+  const _QuoteSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget line(double widthFactor) => FractionallySizedBox(
+      widthFactor: widthFactor,
+      child: Container(
+        height: 16,
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
+          color: p.textSecondary.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(8),
+        ),
+      ),
+    );
+    return Semantics(
+      label: "Loading today's quote",
+      child: Shimmer(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [line(1), line(0.85), line(0.4)],
+        ),
       ),
     );
   }
@@ -383,12 +456,12 @@ class _CompanionCard extends StatelessWidget {
                 Text('Need someone to talk to?', style: text.headlineSmall),
                 const SizedBox(height: 4),
                 Text(
-                  'The companion is a preview with sample replies.',
+                  'Alex, your AI companion, is here to listen.',
                   style: text.bodySmall,
                 ),
                 const SizedBox(height: 14),
                 AppButton(
-                  label: 'Start a chat',
+                  label: 'Talk to Alex',
                   icon: Icons.chat_bubble_rounded,
                   compact: true,
                   expand: false,

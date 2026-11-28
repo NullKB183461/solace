@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart' show ThemeMode, TimeOfDay;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../data/data.dart';
+
 class SettingsState {
   const SettingsState({
     this.onboardingDone = false,
@@ -39,18 +41,75 @@ class SettingsState {
       hidePreviews: hidePreviews ?? this.hidePreviews,
     );
   }
+
+  Map<String, Object?> toMap() => {
+    'onboardingDone': onboardingDone,
+    'themeMode': themeMode.name,
+    'dailyReminder': dailyReminder,
+    'reminderTime':
+        '${reminderTime.hour.toString().padLeft(2, '0')}:${reminderTime.minute.toString().padLeft(2, '0')}',
+    'weeklySummary': weeklySummary,
+    'gentleNudges': gentleNudges,
+    'hidePreviews': hidePreviews,
+  };
+
+  static SettingsState fromMap(Map<String, Object?> m, SettingsState base) {
+    TimeOfDay? time;
+    final raw = m['reminderTime'];
+    if (raw is String && raw.contains(':')) {
+      final parts = raw.split(':');
+      final h = int.tryParse(parts[0]);
+      final min = int.tryParse(parts[1]);
+      if (h != null && min != null) time = TimeOfDay(hour: h, minute: min);
+    }
+    return base.copyWith(
+      onboardingDone: m['onboardingDone'] as bool?,
+      themeMode: ThemeMode.values
+          .where((t) => t.name == m['themeMode'])
+          .firstOrNull,
+      dailyReminder: m['dailyReminder'] as bool?,
+      reminderTime: time,
+      weeklySummary: m['weeklySummary'] as bool?,
+      gentleNudges: m['gentleNudges'] as bool?,
+      hidePreviews: m['hidePreviews'] as bool?,
+    );
+  }
 }
 
-/// Preferences live in memory for now. A later version can persist them
-/// (shared_preferences or the backend) without changing the screens.
+/// Preferences. Saved to users/{uid}/settings/preferences while signed in.
 class SettingsCubit extends Cubit<SettingsState> {
-  SettingsCubit() : super(const SettingsState());
+  SettingsCubit(this._repository) : super(const SettingsState());
 
-  void completeOnboarding() => emit(state.copyWith(onboardingDone: true));
-  void setThemeMode(ThemeMode mode) => emit(state.copyWith(themeMode: mode));
-  void setDailyReminder(bool v) => emit(state.copyWith(dailyReminder: v));
-  void setReminderTime(TimeOfDay t) => emit(state.copyWith(reminderTime: t));
-  void setWeeklySummary(bool v) => emit(state.copyWith(weeklySummary: v));
-  void setGentleNudges(bool v) => emit(state.copyWith(gentleNudges: v));
-  void setHidePreviews(bool v) => emit(state.copyWith(hidePreviews: v));
+  final SettingsRepository _repository;
+  bool _signedIn = false;
+
+  /// Applies the signed-in user's saved preferences.
+  Future<void> loadForUser() async {
+    _signedIn = true;
+    try {
+      final saved = await _repository.load();
+      if (saved != null) {
+        emit(SettingsState.fromMap(saved, state));
+      } else {
+        await _repository.save(state.toMap());
+      }
+    } catch (_) {
+      // Keep current in-memory preferences if they cannot be loaded.
+    }
+  }
+
+  void signedOut() => _signedIn = false;
+
+  void _update(SettingsState next) {
+    emit(next);
+    if (_signedIn) _repository.save(next.toMap()).catchError((_) {});
+  }
+
+  void completeOnboarding() => _update(state.copyWith(onboardingDone: true));
+  void setThemeMode(ThemeMode mode) => _update(state.copyWith(themeMode: mode));
+  void setDailyReminder(bool v) => _update(state.copyWith(dailyReminder: v));
+  void setReminderTime(TimeOfDay t) => _update(state.copyWith(reminderTime: t));
+  void setWeeklySummary(bool v) => _update(state.copyWith(weeklySummary: v));
+  void setGentleNudges(bool v) => _update(state.copyWith(gentleNudges: v));
+  void setHidePreviews(bool v) => _update(state.copyWith(hidePreviews: v));
 }

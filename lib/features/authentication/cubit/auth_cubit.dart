@@ -23,8 +23,12 @@ class AuthCubit extends Cubit<AuthState> {
   final AuthRepository _repository;
 
   Future<void> restore() async {
-    final user = await _repository.currentUser();
-    emit(AuthState(user: user, ready: true));
+    try {
+      final user = await _repository.currentUser();
+      emit(AuthState(user: user, ready: true));
+    } catch (_) {
+      emit(const AuthState(ready: true));
+    }
   }
 
   Future<String?> signIn(String email, String password) async {
@@ -92,8 +96,16 @@ class AuthCubit extends Cubit<AuthState> {
     emit(const AuthState(ready: true));
   }
 
-  Future<void> deleteAccount() async {
-    await _repository.deleteAccount();
-    emit(const AuthState(ready: true));
+  /// Returns an error message, or null when the account was deleted.
+  Future<String?> deleteAccount() async {
+    try {
+      await _repository.deleteAccount();
+      emit(const AuthState(ready: true));
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Could not delete your account. Please try again.';
+    }
   }
 }

@@ -18,7 +18,7 @@ class MessageBubble extends StatelessWidget {
     final isUser = message.isUser;
     final maxWidth = MediaQuery.of(context).size.width * 0.76;
 
-    final bubble = Container(
+    final bubbleCore = Container(
       constraints: BoxConstraints(maxWidth: maxWidth),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
@@ -56,6 +56,13 @@ class MessageBubble extends StatelessWidget {
       ),
     );
 
+    // A message still on its way is drawn slightly faded.
+    final bubble = AnimatedOpacity(
+      duration: AppMotion.fast,
+      opacity: message.status == MessageStatus.sending ? 0.7 : 1,
+      child: bubbleCore,
+    );
+
     final content = Column(
       crossAxisAlignment: isUser
           ? CrossAxisAlignment.end
@@ -64,9 +71,26 @@ class MessageBubble extends StatelessWidget {
         bubble,
         Padding(
           padding: const EdgeInsets.only(top: 4, left: 6, right: 6),
-          child: Text(
-            AppDates.time(message.sentAt),
-            style: context.text.labelSmall,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (message.status == MessageStatus.failed) ...[
+                Icon(Icons.error_outline_rounded, size: 13, color: p.danger),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                switch (message.status) {
+                  MessageStatus.sending => 'Sending...',
+                  MessageStatus.failed => 'Not sent',
+                  MessageStatus.sent => AppDates.time(message.sentAt),
+                },
+                style: context.text.labelSmall?.copyWith(
+                  color: message.status == MessageStatus.failed
+                      ? p.danger
+                      : null,
+                ),
+              ),
+            ],
           ),
         ),
       ],

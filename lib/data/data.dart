@@ -1,5 +1,7 @@
+export 'models/alex_mode.dart';
 export 'models/app_user.dart';
 export 'models/chat_message.dart';
+export 'models/daily_quote.dart';
 export 'models/journal_entry.dart';
 export 'models/mood.dart';
 export 'models/mood_entry.dart';
@@ -7,4 +9,6 @@ export 'repositories/auth_repository.dart';
 export 'repositories/chat_repository.dart';
 export 'repositories/journal_repository.dart';
 export 'repositories/mood_repository.dart';
+export 'repositories/quote_repository.dart';
+export 'repositories/settings_repository.dart';
 export 'services/ai_chat_service.dart';

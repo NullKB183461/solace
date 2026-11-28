@@ -3,9 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/core.dart';
 import '../../../shared/shared.dart';
-import '../../ai_companion/cubit/chat_cubit.dart';
-import '../../journal/cubit/journal_cubit.dart';
-import '../../mood_tracking/cubit/mood_cubit.dart';
 import '../cubit/auth_cubit.dart';
 import 'widgets/auth_layout.dart';
 
@@ -56,10 +53,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       Haptics.medium();
       return;
     }
-    // A brand-new account starts with an empty journal.
-    context.read<JournalCubit>().clearAll();
-    context.read<MoodCubit>().clearAll();
-    context.read<ChatCubit>().clearAll();
+    // The session listener in app.dart loads the new account's (empty) data.
     Haptics.success();
     AppRouter.popToRoot(context);
   }
@@ -133,7 +127,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             const SizedBox(height: 16),
             Center(
               child: Text(
-                'Your entries stay on this device in this preview.',
+                'Your journal is private to your account and synced securely.',
                 style: context.text.bodySmall,
                 textAlign: TextAlign.center,
               ),
