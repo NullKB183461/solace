@@ -1,0 +1,99 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../data/data.dart';
+
+class AuthState {
+  const AuthState({this.user, this.ready = false});
+
+  final AppUser? user;
+
+  /// False until the saved session has been checked.
+  final bool ready;
+
+  bool get isAuthenticated => user != null;
+}
+
+/// Auth actions return an error message (or null on success) so forms can show
+/// feedback without extra state.
+class AuthCubit extends Cubit<AuthState> {
+  AuthCubit(this._repository) : super(const AuthState()) {
+    restore();
+  }
+
+  final AuthRepository _repository;
+
+  Future<void> restore() async {
+    final user = await _repository.currentUser();
+    emit(AuthState(user: user, ready: true));
+  }
+
+  Future<String?> signIn(String email, String password) async {
+    try {
+      final user = await _repository.signIn(email: email, password: password);
+      emit(AuthState(user: user, ready: true));
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Something went wrong. Please try again.';
+    }
+  }
+
+  Future<String?> register(String name, String email, String password) async {
+    try {
+      final user = await _repository.register(
+        name: name,
+        email: email,
+        password: password,
+      );
+      emit(AuthState(user: user, ready: true));
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Something went wrong. Please try again.';
+    }
+  }
+
+  Future<String?> sendPasswordReset(String email) async {
+    try {
+      await _repository.sendPasswordReset(email);
+      return null;
+    } catch (_) {
+      return 'We could not send the link. Please try again.';
+    }
+  }
+
+  Future<String?> updateProfile({String? name, String? bio}) async {
+    try {
+      final user = await _repository.updateProfile(name: name, bio: bio);
+      emit(AuthState(user: user, ready: true));
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Could not save your profile.';
+    }
+  }
+
+  Future<String?> changePassword(String current, String next) async {
+    try {
+      await _repository.changePassword(current: current, next: next);
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Could not update your password.';
+    }
+  }
+
+  Future<void> signOut() async {
+    await _repository.signOut();
+    emit(const AuthState(ready: true));
+  }
+
+  Future<void> deleteAccount() async {
+    await _repository.deleteAccount();
+    emit(const AuthState(ready: true));
+  }
+}
