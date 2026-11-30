@@ -1,4 +1,4 @@
-import { initializeApp, getApps } from "firebase-admin/app";
+import { initializeApp, getApps, cert } from "firebase-admin/app";
 import {
   getFirestore,
   Firestore,
@@ -6,7 +6,12 @@ import {
   FieldValue,
 } from "firebase-admin/firestore";
 
-if (getApps().length === 0) initializeApp();
+if (getApps().length === 0) {
+  // Outside Google Cloud (e.g. Vercel) the Admin SDK needs a service
+  // account, given as the JSON key in FIREBASE_SERVICE_ACCOUNT.
+  const sa = process.env.FIREBASE_SERVICE_ACCOUNT;
+  initializeApp(sa ? { credential: cert(JSON.parse(sa)) } : undefined);
+}
 
 export const db: Firestore = getFirestore();
 export { Timestamp, FieldValue };

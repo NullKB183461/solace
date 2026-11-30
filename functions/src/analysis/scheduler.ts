@@ -16,12 +16,15 @@ export function nextDueAt(now: Date, offset: number): Date {
   return nextLocalTime(now, offset, limits.analysisLocalHour, limits.analysisLocalMinute);
 }
 
-export async function processDueUsers(now: Date): Promise<{ processed: number; outcomes: RunOutcome[] }> {
+export async function processDueUsers(
+  now: Date,
+  batchSize: number = limits.analysisBatchSize,
+): Promise<{ processed: number; outcomes: RunOutcome[] }> {
   const due = await db
     .collection("users")
     .where("analysisNextDueAt", "<=", Timestamp.fromDate(now))
     .orderBy("analysisNextDueAt")
-    .limit(limits.analysisBatchSize)
+    .limit(batchSize)
     .get();
 
   const apiKey = secretValue(GROQ_ANALYSIS_API_KEY);
@@ -41,7 +44,15 @@ export async function processDueUsers(now: Date): Promise<{ processed: number; o
 
     const retry =
       outcome.status === "failed" && outcome.attempts < limits.analysisMaxAttempts;
-    const next = retry ? new Date(now.getTime() + 60 * 60 * 1000) : nextDueAt(now, offset);
+    // Another run holds the lease (a concurrent tick, or one cut off by a
+    // host timeout before it could finish). Check back after the lease, so
+    // the day is not lost; if the other run completed, that check skips.
+    const leased = outcome.status === "skipped" && outcome.reason === "in_progress";
+    const next = retry
+      ? new Date(now.getTime() + 60 * 60 * 1000)
+      : leased
+        ? new Date(now.getTime() + 30 * 60 * 1000)
+        : nextDueAt(now, offset);
     await user.ref.update({
       analysisNextDueAt: Timestamp.fromDate(next),
       analysisOffsetMinutes: offset,
@@ -80,12 +91,22 @@ export const onUserProfileWritten = onDocumentWritten(
   async (event) => {
     const after = event.data?.after;
     if (!after?.exists) return;
-    const offset = clampOffset(after.get("utcOffsetMinutes"));
-    const hasDue = after.get("analysisNextDueAt") instanceof Timestamp;
-    if (hasDue && after.get("analysisOffsetMinutes") === offset) return;
-    await paths.user(event.params.uid).update({
-      analysisNextDueAt: Timestamp.fromDate(nextDueAt(new Date(), offset)),
-      analysisOffsetMinutes: offset,
-    });
+    await syncAnalysisSchedule(event.params.uid, after);
   },
 );
+
+/** Sets or refreshes a user's next analysis time from their timezone. */
+export async function syncAnalysisSchedule(
+  uid: string,
+  profile?: FirebaseFirestore.DocumentSnapshot,
+): Promise<void> {
+  const snap = profile ?? (await paths.user(uid).get());
+  if (!snap.exists) return;
+  const offset = clampOffset(snap.get("utcOffsetMinutes"));
+  const hasDue = snap.get("analysisNextDueAt") instanceof Timestamp;
+  if (hasDue && snap.get("analysisOffsetMinutes") === offset) return;
+  await paths.user(uid).update({
+    analysisNextDueAt: Timestamp.fromDate(nextDueAt(new Date(), offset)),
+    analysisOffsetMinutes: offset,
+  });
+}

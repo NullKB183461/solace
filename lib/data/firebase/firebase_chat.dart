@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../../core/backend/backend_callable.dart';
 import '../models/alex_mode.dart';
 import '../models/chat_message.dart';
 import '../repositories/chat_repository.dart';
@@ -60,7 +61,7 @@ class FirestoreChatRepository implements ChatRepository {
 
   @override
   Future<void> deleteSession(String conversationId) async {
-    await _functions.httpsCallable('deleteConversation').call<Object?>({
+    await _functions.backendCallable('deleteConversation').call<Object?>({
       'conversationId': conversationId,
     });
   }
@@ -108,7 +109,7 @@ class CloudAlexService implements AiChatService {
   }) async {
     try {
       final result = await _functions
-          .httpsCallable(
+          .backendCallable(
             'sendAlexMessage',
             options: HttpsCallableOptions(timeout: const Duration(seconds: 90)),
           )
@@ -191,7 +192,7 @@ class CloudAccountDataService implements AccountDataService {
   @override
   Future<void> deleteAllContent() async {
     await _functions
-        .httpsCallable(
+        .backendCallable(
           'deleteMyData',
           options: HttpsCallableOptions(timeout: const Duration(minutes: 5)),
         )

@@ -18,6 +18,9 @@ type SecretParam = ReturnType<typeof defineSecret>;
 
 export const isEmulator = process.env.FUNCTIONS_EMULATOR === "true";
 
+/** Local .env is read in the Functions emulator or a server pointed at the emulators. */
+const useLocalEnv = isEmulator || !!process.env.FIRESTORE_EMULATOR_HOST;
+
 let localEnv: Record<string, string> | null = null;
 
 /** Minimal `.env` parser (KEY=VALUE lines, `#` comments). */
@@ -62,9 +65,12 @@ function loadLocalEnv(): Record<string, string> {
 /** Reads a secret without ever exposing it outside the server. */
 export function secretValue(secret: SecretParam): string {
   const name = secret.name;
-  const value = isEmulator
-    ? loadLocalEnv()[name] ?? process.env[name] ?? ""
-    : secret.value();
+  // Standalone server (Vercel etc.): plain environment variables.
+  // Cloud Functions also exposes bound secrets as env vars.
+  const value =
+    process.env[name] ||
+    (useLocalEnv ? loadLocalEnv()[name] ?? "" : "") ||
+    (process.env.K_SERVICE ? secret.value() : "");
   if (!value) {
     throw new Error(`Missing server configuration: ${name}`);
   }
@@ -74,7 +80,7 @@ export function secretValue(secret: SecretParam): string {
 function setting(name: string, fallback: string): string {
   const fromEnv = process.env[name];
   if (fromEnv) return fromEnv;
-  if (isEmulator) {
+  if (useLocalEnv) {
     const local = loadLocalEnv()[name];
     if (local) return local;
   }

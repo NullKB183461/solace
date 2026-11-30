@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../core/backend/backend_callable.dart';
 import '../models/app_user.dart';
 import '../repositories/auth_repository.dart';
 import 'firebase_session.dart';
@@ -140,7 +141,7 @@ class FirebaseAuthRepository implements AuthRepository {
       );
     }
     try {
-      await _functions.httpsCallable('deleteMyData').call<Object?>({
+      await _functions.backendCallable('deleteMyData').call<Object?>({
         'scope': 'account',
       });
       await user.delete();

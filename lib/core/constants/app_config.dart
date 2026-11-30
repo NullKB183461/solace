@@ -19,6 +19,12 @@ class AppConfig {
     defaultValue: '10.0.2.2',
   );
 
+  /// Standalone backend (Vercel / local Express) used instead of Cloud
+  /// Functions, e.g. on the free Spark plan:
+  /// flutter run --dart-define=API_BASE_URL=https://your-app.vercel.app
+  /// Empty means Cloud Functions (or the Functions emulator).
+  static const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+
   /// Words that fill the daily journaling ring.
   static const dailyWordGoal = 100;
 }

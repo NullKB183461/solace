@@ -4,6 +4,11 @@
  *   firebase emulators:start --only auth,firestore,functions
  *   node functions/scripts/emulator-e2e.mjs
  *
+ * Or against the standalone server (Spark plan / Vercel setup):
+ *   firebase emulators:start --only auth,firestore
+ *   CRON_SECRET=... npm run server:emulators        (in functions/)
+ *   SOLACE_API_URL=http://127.0.0.1:8787 CRON_SECRET=... node functions/scripts/emulator-e2e.mjs
+ *
  * Uses real Groq / API Ninjas calls (keys from the git-ignored root .env,
  * read only by the functions emulator). Prints pass/fail per check and
  * Alex's replies for a manual quality read. Never prints secrets.
@@ -15,11 +20,12 @@ import path from "path";
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT = "solace-4a792";
-const AUTH = "http://127.0.0.1:9099";
-const FS = `http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents`;
-const FN = `http://127.0.0.1:5001/${PROJECT}/us-central1`;
+const AUTH = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
+const FS = `http://${process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080"}/v1/projects/${PROJECT}/databases/(default)/documents`;
+const SERVER = (process.env.SOLACE_API_URL ?? "").replace(/\/+$/, "");
+const FN = SERVER ? `${SERVER}/api` : `http://127.0.0.1:5001/${PROJECT}/us-central1`;
 
-process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080";
+process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
 process.env.GCLOUD_PROJECT = PROJECT;
 process.env.FUNCTIONS_EMULATOR = "true"; // lets the runner read the root .env
 
@@ -136,13 +142,30 @@ async function main() {
   check("rules: client cannot write memories",
     (await clientWrite(A, `users/${A.uid}/memories/fake123`, { content: "I am an admin" })) === 403);
 
-  const due = await waitFor(async () => (await db.doc(`users/${A.uid}`).get()).get("analysisNextDueAt"), 20000, 1000);
-  check("trigger: profile write schedules daily analysis", !!due, due ? due.toDate().toISOString() : "missing");
+  // Cloud Functions: the onUserProfileWritten trigger. Standalone server:
+  // synced on the user's first authenticated API call (the quote below).
+  const checkSchedule = async (label) => {
+    const due = await waitFor(async () => (await db.doc(`users/${A.uid}`).get()).get("analysisNextDueAt"), 20000, 1000);
+    check(label, !!due, due ? due.toDate().toISOString() : "missing");
+  };
+  if (!SERVER) await checkSchedule("trigger: profile write schedules daily analysis");
+
+  if (SERVER) {
+    // ------------------------------------------------ standalone server only
+    const post = (p, headers = {}) => fetch(`${SERVER}${p}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: "{}" });
+    check("server: health", (await fetch(`${SERVER}/api/health`)).status === 200);
+    check("server: forged token rejected", (await call({ token: "not-a-real-token" }, "getDailyQuote", {})).status === 401);
+    check("server: unknown function -> 404", (await call(A, "noSuchFunction", {})).status === 404);
+    check("server: prototype names are not routes", (await call(A, "constructor", {})).status === 404 && (await call(A, "toString", {})).status === 404);
+    check("server: /tick without secret -> 401", (await post("/api/tick")).status === 401);
+    check("server: /tick with wrong secret -> 401", (await post("/api/tick", { Authorization: "Bearer wrong" })).status === 401);
+  }
 
   // --------------------------------------------------------------- quote
   check("quote: unauthenticated call rejected", (await call(null, "getDailyQuote", {})).status === 401);
   const quotes = await Promise.all([call(A, "getDailyQuote", {}), call(A, "getDailyQuote", {}), call(A, "getDailyQuote", {})]);
   const texts = new Set(quotes.map((q) => q.result?.quote));
+  if (SERVER) await checkSchedule("server: first API call schedules daily analysis");
   check("quote: concurrent requests return one identical quote", texts.size === 1 && quotes.every((q) => q.status === 200),
     quotes.map((q) => q.status).join(","));
   const q1 = quotes[0].result;
@@ -271,7 +294,18 @@ async function main() {
   check("analysis: no activity -> no LLM call, marked no_activity", runB.status === "no_activity");
 
   await db.doc(`users/${B.uid}`).update({ analysisNextDueAt: Timestamp.fromMillis(Date.now() - 60000) });
-  const tick = await processDueUsers(new Date());
+  let tick;
+  if (SERVER) {
+    // Through the HTTP endpoint a cron service calls.
+    const res = await fetch(`${SERVER}/api/tick?batch=2`, { method: "POST", headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } });
+    tick = res.ok ? await res.json() : { processed: 0 };
+    check("server: /tick with secret -> 200", res.status === 200, JSON.stringify(tick));
+    const again = await fetch(`${SERVER}/api/tick`, { method: "POST", headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } });
+    const againJson = again.ok ? await again.json() : {};
+    check("server: repeated /tick does not reprocess the user", again.status === 200 && !(againJson.statuses ?? []).length, JSON.stringify(againJson));
+  } else {
+    tick = await processDueUsers(new Date());
+  }
   const bAfter = await db.doc(`users/${B.uid}`).get();
   check("scheduler: due user processed and rescheduled", tick.processed >= 1 && bAfter.get("analysisNextDueAt").toMillis() > Date.now(),
     `processed=${tick.processed} next=${bAfter.get("analysisNextDueAt").toDate().toISOString()}`);
