@@ -8,7 +8,7 @@
  * Secrets come from environment variables, or the root .env when the
  * emulators are used.
  */
-process.env.GCLOUD_PROJECT ??= "solace-4a792";
+process.env.GCLOUD_PROJECT ??= "solace-164ca";
 if (process.argv.includes("--emulators")) {
   process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
   process.env.FIREBASE_AUTH_EMULATOR_HOST ??= "127.0.0.1:9099";
