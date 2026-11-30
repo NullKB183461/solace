@@ -12,7 +12,7 @@ process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
 if (!/^(127\.0\.0\.1|localhost)/.test(process.env.FIRESTORE_EMULATOR_HOST)) {
   throw new Error("Refusing to seed a non-emulator Firestore.");
 }
-const PROJECT = "solace-4a792";
+const PROJECT = "solace-164ca";
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, Timestamp } = require("firebase-admin/firestore");
 initializeApp({ projectId: PROJECT });

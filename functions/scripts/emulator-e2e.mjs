@@ -19,7 +19,7 @@ import path from "path";
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PROJECT = "solace-4a792";
+const PROJECT = "solace-164ca";
 const AUTH = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
 const FS = `http://${process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080"}/v1/projects/${PROJECT}/databases/(default)/documents`;
 const SERVER = (process.env.SOLACE_API_URL ?? "").replace(/\/+$/, "");
