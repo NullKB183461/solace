@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../../core/backend/backend_callable.dart';
 import '../../core/constants/app_content.dart';
 import '../models/daily_quote.dart';
 import '../repositories/quote_repository.dart';
@@ -38,7 +39,7 @@ class FirebaseQuoteRepository implements QuoteRepository {
 
     try {
       final result = await _functions
-          .httpsCallable(
+          .backendCallable(
             'getDailyQuote',
             options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
           )

@@ -76,6 +76,15 @@ export const onAlexReplyCreated = onDocumentCreated(
     const snap = event.data;
     if (!snap || snap.get("role") !== "assistant") return;
     const { uid, cid } = event.params;
+    await processAfterReply(uid, cid, Number(snap.get("index") ?? -1));
+  },
+);
+
+/**
+ * Title, rolling summary and memory extraction for one new Alex reply.
+ * Safe to run more than once: each step claims its work in a transaction.
+ */
+export async function processAfterReply(uid: string, cid: string, replyIndexHint: number): Promise<void> {
     const convRef = paths.conversation(uid, cid);
     const conv = await convRef.get();
     if (!conv.exists) return;
@@ -83,7 +92,7 @@ export const onAlexReplyCreated = onDocumentCreated(
     const apiKey = secretValue(GROQ_ALEX_API_KEY);
     const model = models.alex;
     const count = Number(conv.get("messageCount") ?? 0);
-    const replyIndex = Number(snap.get("index") ?? count - 1);
+    const replyIndex = replyIndexHint >= 0 ? replyIndexHint : count - 1;
 
     // 1) Title after the first exchange.
     if (replyIndex === 1 && conv.get("titleSource") === "auto") {
@@ -191,5 +200,4 @@ export const onAlexReplyCreated = onDocumentCreated(
         }
       }
     }
-  },
-);
+}

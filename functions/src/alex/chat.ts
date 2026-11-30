@@ -7,7 +7,7 @@
  *  -> save user + assistant messages and conversation metadata atomically
  *  -> (asynchronously, via Firestore trigger) memory extraction + summaries
  */
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
 import { randomUUID } from "crypto";
 import { db, paths, Timestamp, FieldValue } from "../lib/firestore";
@@ -18,6 +18,7 @@ import { clampOffset } from "../lib/time";
 import { GROQ_ALEX_API_KEY, limits, models, REGION, secretValue } from "../config";
 import { defaultRetriever } from "../memory/retrieval";
 import { touchMemories } from "../memory/store";
+import { runAfterReply } from "../lib/background";
 import { buildSystemPrompt, ALEX_MODES, type AlexMode } from "./prompts";
 import {
   loadDailyContext,
@@ -46,15 +47,7 @@ function localTimeLabel(now: Date, offsetMinutes: number): string {
   return `${days[local.getUTCDay()]} ${hh}:${mm}`;
 }
 
-export const sendAlexMessage = onCall(
-  {
-    region: REGION,
-    secrets: [GROQ_ALEX_API_KEY],
-    timeoutSeconds: 90,
-    memory: "512MiB",
-    enforceAppCheck: false,
-  },
-  async (request): Promise<SendResult> => {
+export async function sendAlexMessageHandler(request: CallableRequest<unknown>): Promise<SendResult> {
     const uid = requireUid(request);
     const data = asRecord(request.data);
 
@@ -241,6 +234,10 @@ export const sendAlexMessage = onCall(
       };
     });
 
+    // Outside Cloud Functions there is no Firestore trigger, so the host
+    // runs the post-reply work (memory, summary, title) itself.
+    runAfterReply(uid, conversationId!, result.assistant.index);
+
     // Awaited: background work after a callable returns is not guaranteed.
     await touchMemories(uid, memoryIds).catch((err) =>
       logger.warn("memory_touch_failed", { uid, error: String(err) }),
@@ -253,7 +250,17 @@ export const sendAlexMessage = onCall(
       userMessage: result.user,
       assistantMessage: result.assistant,
     };
+}
+
+export const sendAlexMessage = onCall(
+  {
+    region: REGION,
+    secrets: [GROQ_ALEX_API_KEY],
+    timeoutSeconds: 90,
+    memory: "512MiB",
+    enforceAppCheck: false,
   },
+  sendAlexMessageHandler,
 );
 
 function serialize(doc: FirebaseFirestore.DocumentSnapshot) {

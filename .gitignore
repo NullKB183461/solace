@@ -62,3 +62,11 @@ functions/lib/
 .firebase/
 *-debug.log
 firebase-export-*/
+
+# Vercel
+.vercel
+
+# Firebase Admin service account keys (backend only, never commit)
+*-firebase-adminsdk-*.json
+service-account*.json
+serviceAccount*.json

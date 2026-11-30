@@ -7,7 +7,7 @@
  * expired. A transactional lease ensures concurrent calls cannot fetch two
  * different quotes; the API key stays on the server.
  */
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
 import { db, paths, Timestamp } from "../lib/firestore";
 import { requireUid } from "../lib/auth";
@@ -126,9 +126,7 @@ export async function fetchQuoteFromApi(
   return null;
 }
 
-export const getDailyQuote = onCall(
-  { region: REGION, secrets: [API_NINJAS_API_KEY], timeoutSeconds: 40 },
-  async (request): Promise<QuoteResponse> => {
+export async function getDailyQuoteHandler(request: CallableRequest<unknown>): Promise<QuoteResponse> {
     const uid = requireUid(request);
     const ref = paths.dailyQuote(uid);
 
@@ -197,5 +195,9 @@ export const getDailyQuote = onCall(
       return toResponse(doc);
     }
     throw new HttpsError("unavailable", "The daily quote is being prepared. Please try again.");
-  },
+}
+
+export const getDailyQuote = onCall(
+  { region: REGION, secrets: [API_NINJAS_API_KEY], timeoutSeconds: 40 },
+  getDailyQuoteHandler,
 );
