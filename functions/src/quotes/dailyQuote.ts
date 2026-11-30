@@ -136,7 +136,8 @@ export async function getDailyQuoteHandler(request: CallableRequest<unknown>): P
         const snap = await tx.get(ref);
         const now = Date.now();
         const current = snap.exists ? (snap.data() as QuoteDoc) : null;
-        if (current && current.expiresAt.toMillis() > now) {
+        // A doc holding only another request's lease has no quote yet.
+        if (current?.expiresAt && current.expiresAt.toMillis() > now) {
           return { kind: "valid" as const, doc: current };
         }
         if (current?.leaseUntil && current.leaseUntil.toMillis() > now) {
