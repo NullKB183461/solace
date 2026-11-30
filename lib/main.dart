@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:firebase_core/firebase_core.dart';
+
 import 'firebase_options.dart';
 
 import 'app.dart';
@@ -11,5 +12,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  runApp(SolaceApp(dependencies: AppDependencies.firebase()));
+  final dependencies = AppDependencies.firebase();
+  await dependencies.reminders.init();
+  runApp(SolaceApp(dependencies: dependencies));
 }

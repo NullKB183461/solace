@@ -149,8 +149,9 @@ class _StrengthMeter extends StatelessWidget {
     var score = 0;
     if (password.length >= 8) score++;
     if (RegExp(r'[A-Za-z]').hasMatch(password) &&
-        RegExp(r'\d').hasMatch(password))
+        RegExp(r'\d').hasMatch(password)) {
       score++;
+    }
     if (password.length >= 12) score++;
     if (RegExp(r'[^A-Za-z0-9]').hasMatch(password)) score++;
     return score;

@@ -181,7 +181,7 @@ class _SearchField extends StatelessWidget {
                 border: InputBorder.none,
                 hintText: 'Search entries, tags, feelings',
                 hintStyle: context.text.bodyMedium?.copyWith(
-                  color: p.textSecondary.withOpacity(0.6),
+                  color: p.textSecondary.withValues(alpha: 0.6),
                 ),
               ),
             ),
@@ -339,7 +339,7 @@ class _Body extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   padding: const EdgeInsets.only(right: 24),
                   decoration: BoxDecoration(
-                    color: p.danger.withOpacity(0.16),
+                    color: p.danger.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(AppRadius.lg),
                   ),
                   child: Icon(Icons.delete_outline_rounded, color: p.danger),

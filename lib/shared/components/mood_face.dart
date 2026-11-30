@@ -64,7 +64,7 @@ class MoodFacePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = s * 0.02
-        ..color = Colors.white.withOpacity(0.55),
+        ..color = Colors.white.withValues(alpha: 0.55),
     );
 
     final ink = Paint()
@@ -118,7 +118,7 @@ class MoodFacePainter extends CustomPainter {
       );
     }
     if (mood == Mood.joyful) {
-      final blush = Paint()..color = SolaceColors.plum.withOpacity(0.2);
+      final blush = Paint()..color = SolaceColors.plum.withValues(alpha: 0.2);
       canvas.drawCircle(
         Offset(c.dx - r * 0.56, c.dy + r * 0.18),
         r * 0.11,

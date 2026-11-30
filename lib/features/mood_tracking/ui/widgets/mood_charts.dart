@@ -65,7 +65,9 @@ class MoodWeekBars extends StatelessWidget {
                                       barWidth,
                                     ),
                                     border: Border.all(
-                                      color: Colors.white.withOpacity(0.5),
+                                      color: Colors.white.withValues(
+                                        alpha: 0.5,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -118,7 +120,7 @@ class MoodTrendChart extends StatelessWidget {
                 progress: t,
                 line: p.primary,
                 grid: p.border,
-                fillTop: p.primary.withOpacity(0.26),
+                fillTop: p.primary.withValues(alpha: 0.26),
                 dotFill: p.surface,
               ),
             ),
@@ -197,7 +199,7 @@ class _TrendPainter extends CustomPainter {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [fillTop, fillTop.withOpacity(0)],
+            colors: [fillTop, fillTop.withValues(alpha: 0)],
           ).createShader(Rect.fromLTWH(0, 0, w, h)),
       );
       canvas.drawPath(

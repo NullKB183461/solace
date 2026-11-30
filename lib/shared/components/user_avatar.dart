@@ -22,10 +22,13 @@ class UserAvatar extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [SolaceColors.lilac, SolaceColors.plum],
         ),
-        border: Border.all(color: Colors.white.withOpacity(0.7), width: 2),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.7),
+          width: 2,
+        ),
         boxShadow: [
           BoxShadow(
-            color: SolaceColors.plum.withOpacity(0.3),
+            color: SolaceColors.plum.withValues(alpha: 0.3),
             blurRadius: 16,
             spreadRadius: -2,
             offset: const Offset(0, 6),

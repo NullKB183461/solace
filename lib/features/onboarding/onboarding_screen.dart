@@ -116,7 +116,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     width: i == _page ? 26 : 8,
                     height: 8,
                     decoration: BoxDecoration(
-                      color: i == _page ? p.primary : p.accent.withOpacity(0.5),
+                      color: i == _page
+                          ? p.primary
+                          : p.accent.withValues(alpha: 0.5),
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),

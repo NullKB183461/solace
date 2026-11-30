@@ -7,7 +7,8 @@ class SettingsState {
   const SettingsState({
     this.onboardingDone = false,
     this.themeMode = ThemeMode.system,
-    this.dailyReminder = true,
+    // Opt-in: real notifications need the user's permission.
+    this.dailyReminder = false,
     this.reminderTime = const TimeOfDay(hour: 20, minute: 30),
     this.weeklySummary = true,
     this.gentleNudges = false,

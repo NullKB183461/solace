@@ -111,7 +111,7 @@ class _SentView extends StatelessWidget {
                 height: 64,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: p.success.withOpacity(0.16),
+                  color: p.success.withValues(alpha: 0.16),
                 ),
                 child: Icon(
                   Icons.mark_email_read_rounded,

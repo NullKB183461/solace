@@ -86,7 +86,7 @@ class _AppTextFieldState extends State<AppTextField> {
           decoration: InputDecoration(
             hintText: widget.hint,
             hintStyle: text.bodyMedium?.copyWith(
-              color: p.textSecondary.withOpacity(0.6),
+              color: p.textSecondary.withValues(alpha: 0.6),
             ),
             prefixIcon: widget.prefixIcon == null
                 ? null

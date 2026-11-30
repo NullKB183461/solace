@@ -189,16 +189,24 @@ class _ReflectionCard extends StatelessWidget {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          p.accent.withOpacity(p.isDark ? 0.35 : 0.45),
-          p.moonGlow.withOpacity(p.isDark ? 0.10 : 0.55),
+          p.accent.withValues(alpha: p.isDark ? 0.35 : 0.45),
+          p.moonGlow.withValues(alpha: p.isDark ? 0.10 : 0.55),
         ],
       ),
       child: Stack(
         children: [
-          const Positioned(
+          // Decorative only: painted first, so it sits behind the text.
+          Positioned(
             right: 0,
             top: 0,
-            child: SoftIllustration(kind: IllustrationKind.moonCloud, size: 92),
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: const SoftIllustration(
+                  kind: IllustrationKind.moonCloud,
+                  size: 92,
+                ),
+              ),
+            ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,6 +240,26 @@ class _ReflectionCard extends StatelessWidget {
                               style: context.text.headlineSmall?.copyWith(
                                 fontStyle: FontStyle.italic,
                                 height: 1.25,
+                                // Dark mode: a soft dark halo keeps the light
+                                // text legible over the moon and sparkles.
+                                shadows: p.isDark
+                                    ? [
+                                        // Tight outline + soft halo so cream
+                                        // text stays readable over the moon.
+                                        Shadow(
+                                          color: p.skyTop.withValues(
+                                            alpha: 0.95,
+                                          ),
+                                          blurRadius: 3,
+                                        ),
+                                        Shadow(
+                                          color: p.skyTop.withValues(
+                                            alpha: 0.85,
+                                          ),
+                                          blurRadius: 12,
+                                        ),
+                                      ]
+                                    : null,
                               ),
                             ),
                             if (quote?.hasAuthor ?? false) ...[
@@ -363,7 +391,7 @@ class _QuickAction extends StatelessWidget {
             height: 46,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: p.primary.withOpacity(0.14),
+              color: p.primary.withValues(alpha: 0.14),
             ),
             child: Icon(icon, color: p.accentText, size: 24),
           ),
@@ -443,8 +471,8 @@ class _CompanionCard extends StatelessWidget {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          p.plum.withOpacity(p.isDark ? 0.35 : 0.14),
-          p.accent.withOpacity(0.32),
+          p.plum.withValues(alpha: p.isDark ? 0.35 : 0.14),
+          p.accent.withValues(alpha: 0.32),
         ],
       ),
       child: Row(

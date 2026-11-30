@@ -29,7 +29,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
   late Mood? _mood = widget.entry?.mood;
   late String _category =
       widget.entry?.category ?? AppContent.journalCategories.first;
-  late List<String> _tags = List<String>.of(
+  late final List<String> _tags = List<String>.of(
     widget.entry?.tags ?? const <String>[],
   );
   late DateTime _createdAt = widget.entry?.createdAt ?? DateTime.now();
@@ -271,7 +271,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                 isCollapsed: true,
                 hintText: 'Give it a title',
                 hintStyle: text.headlineMedium?.copyWith(
-                  color: p.textSecondary.withOpacity(0.45),
+                  color: p.textSecondary.withValues(alpha: 0.45),
                 ),
               ),
             ),
@@ -309,7 +309,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                   isCollapsed: true,
                   hintText: "What's on your mind?",
                   hintStyle: text.bodyLarge?.copyWith(
-                    color: p.textSecondary.withOpacity(0.55),
+                    color: p.textSecondary.withValues(alpha: 0.55),
                   ),
                 ),
               ),

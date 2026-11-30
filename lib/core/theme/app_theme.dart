@@ -31,7 +31,7 @@ class AppTheme {
       dividerColor: p.border,
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: p.primary,
-        selectionColor: p.primary.withOpacity(0.28),
+        selectionColor: p.primary.withValues(alpha: 0.28),
         selectionHandleColor: p.primary,
       ),
       extensions: <ThemeExtension<dynamic>>[p],

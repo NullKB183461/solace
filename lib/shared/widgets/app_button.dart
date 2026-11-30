@@ -46,7 +46,7 @@ class AppButton extends StatelessWidget {
           boxShadow: enabled
               ? [
                   BoxShadow(
-                    color: p.primary.withOpacity(0.35),
+                    color: p.primary.withValues(alpha: 0.35),
                     blurRadius: 18,
                     spreadRadius: -4,
                     offset: const Offset(0, 8),
@@ -58,9 +58,9 @@ class AppButton extends StatelessWidget {
       case AppButtonVariant.soft:
         fg = p.plum;
         decoration = BoxDecoration(
-          color: p.accent.withOpacity(0.22),
+          color: p.accent.withValues(alpha: 0.22),
           borderRadius: radius,
-          border: Border.all(color: p.accent.withOpacity(0.55)),
+          border: Border.all(color: p.accent.withValues(alpha: 0.55)),
         );
         break;
       case AppButtonVariant.outline:
@@ -78,9 +78,9 @@ class AppButton extends StatelessWidget {
       case AppButtonVariant.danger:
         fg = p.danger;
         decoration = BoxDecoration(
-          color: p.danger.withOpacity(0.12),
+          color: p.danger.withValues(alpha: 0.12),
           borderRadius: radius,
-          border: Border.all(color: p.danger.withOpacity(0.35)),
+          border: Border.all(color: p.danger.withValues(alpha: 0.35)),
         );
         break;
     }

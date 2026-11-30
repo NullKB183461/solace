@@ -85,9 +85,9 @@ class FormErrorBanner extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: p.danger.withOpacity(0.12),
+                  color: p.danger.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(color: p.danger.withOpacity(0.35)),
+                  border: Border.all(color: p.danger.withValues(alpha: 0.35)),
                 ),
                 child: Row(
                   children: [

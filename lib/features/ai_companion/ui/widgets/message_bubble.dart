@@ -163,7 +163,7 @@ class TypingIndicator extends StatelessWidget {
                               height: 8,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: p.plum.withOpacity(0.7),
+                                color: p.plum.withValues(alpha: 0.7),
                               ),
                             )
                             .animate(

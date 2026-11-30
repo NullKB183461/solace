@@ -31,7 +31,7 @@ class TagChip extends StatelessWidget {
         vertical: small ? 5 : 9,
       ),
       decoration: BoxDecoration(
-        color: selected ? p.primary.withOpacity(0.16) : p.surfaceMuted,
+        color: selected ? p.primary.withValues(alpha: 0.16) : p.surfaceMuted,
         borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(
           color: selected ? p.primary : p.border,

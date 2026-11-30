@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'core/core.dart';
 import 'core/di/app_dependencies.dart';
+import 'data/services/journal_reminder_service.dart';
 import 'features/ai_companion/cubit/chat_cubit.dart';
 import 'features/authentication/cubit/auth_cubit.dart';
 import 'features/authentication/ui/sign_in_screen.dart';
@@ -41,22 +42,70 @@ class SolaceApp extends StatelessWidget {
           ),
         ],
         child: _SessionSync(
-          child: BlocBuilder<SettingsCubit, SettingsState>(
-            buildWhen: (a, b) => a.themeMode != b.themeMode,
-            builder: (context, settings) {
-              return MaterialApp(
-                title: AppConfig.appName,
-                debugShowCheckedModeBanner: false,
-                theme: AppTheme.light,
-                darkTheme: AppTheme.dark,
-                themeMode: settings.themeMode,
-                builder: (context, child) => _Backdrop(child: child),
-                home: SplashScreen(nextBuilder: (_) => const AppGate()),
-              );
-            },
+          child: _ReminderSync(
+            reminders: dependencies.reminders,
+            child: BlocBuilder<SettingsCubit, SettingsState>(
+              buildWhen: (a, b) => a.themeMode != b.themeMode,
+              builder: (context, settings) {
+                return MaterialApp(
+                  title: AppConfig.appName,
+                  debugShowCheckedModeBanner: false,
+                  theme: AppTheme.light,
+                  darkTheme: AppTheme.dark,
+                  themeMode: settings.themeMode,
+                  builder: (context, child) => _Backdrop(child: child),
+                  home: SplashScreen(nextBuilder: (_) => const AppGate()),
+                );
+              },
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Keeps the device's daily journal reminder in step with the saved
+/// preference: scheduled when enabled (and notifications are allowed),
+/// rescheduled when the time changes, cancelled when disabled or signed out.
+class _ReminderSync extends StatelessWidget {
+  const _ReminderSync({required this.reminders, required this.child});
+
+  final JournalReminderService reminders;
+  final Widget child;
+
+  Future<void> _apply(bool signedIn, SettingsState s) async {
+    try {
+      if (signedIn &&
+          s.dailyReminder &&
+          await reminders.notificationsAllowed()) {
+        await reminders.scheduleDaily(s.reminderTime);
+      } else {
+        await reminders.cancel();
+      }
+    } catch (e) {
+      debugPrint('Could not update journal reminder: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<SettingsCubit, SettingsState>(
+          listenWhen: (a, b) =>
+              a.dailyReminder != b.dailyReminder ||
+              a.reminderTime != b.reminderTime,
+          listener: (context, s) =>
+              _apply(context.read<AuthCubit>().state.isAuthenticated, s),
+        ),
+        BlocListener<AuthCubit, AuthState>(
+          listenWhen: (a, b) => a.user?.id != b.user?.id,
+          listener: (context, auth) =>
+              _apply(auth.isAuthenticated, context.read<SettingsCubit>().state),
+        ),
+      ],
+      child: child,
     );
   }
 }
@@ -119,7 +168,7 @@ class _Backdrop extends StatelessWidget {
       ),
       child: Stack(
         fit: StackFit.expand,
-        children: [const DreamyBackground(), if (child != null) child!],
+        children: [const DreamyBackground(), ?child],
       ),
     );
   }

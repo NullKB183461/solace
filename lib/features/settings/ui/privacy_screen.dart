@@ -83,7 +83,12 @@ class PrivacyScreen extends StatelessWidget {
     mood.reset();
     quote.reset();
     insights.reset();
-    await Future.wait([journal.load(), mood.load(), chat.start(), quote.load()]);
+    await Future.wait([
+      journal.load(),
+      mood.load(),
+      chat.start(),
+      quote.load(),
+    ]);
     if (context.mounted) {
       AppSnack.show(
         context,

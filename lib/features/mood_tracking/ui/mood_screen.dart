@@ -85,7 +85,7 @@ class _MoodScreenState extends State<MoodScreen> {
                       AppSpacing.navClearance + 12,
                     ),
                     children: [
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 8),
                       MoodCalendar(
                         month: _month,
                         index: index,

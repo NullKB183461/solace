@@ -128,7 +128,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _body(ChatState s) {
     if (s.messagesStatus == LoadStatus.loading) {
-      return const Center(child: _SoftSpinner(label: 'Opening conversation...'));
+      return const Center(
+        child: _SoftSpinner(label: 'Opening conversation...'),
+      );
     }
     if (s.messagesStatus == LoadStatus.error) {
       return ErrorState(
@@ -563,7 +565,7 @@ class _Composer extends StatelessWidget {
                   counterText: '',
                   hintText: sending ? 'Alex is replying...' : 'Message Alex...',
                   hintStyle: context.text.bodyMedium?.copyWith(
-                    color: p.textSecondary.withOpacity(0.7),
+                    color: p.textSecondary.withValues(alpha: 0.7),
                   ),
                   contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 ),
@@ -599,9 +601,7 @@ class _Composer extends StatelessWidget {
                         : Icon(
                             Icons.arrow_upward_rounded,
                             size: 22,
-                            color: canSend
-                                ? p.textOnPrimary
-                                : p.textSecondary,
+                            color: canSend ? p.textOnPrimary : p.textSecondary,
                           ),
                   ),
                 ),
