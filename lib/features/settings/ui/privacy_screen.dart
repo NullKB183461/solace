@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/core.dart';
+import '../../../core/di/app_dependencies.dart';
 import '../../../shared/shared.dart';
 import '../../ai_companion/cubit/chat_cubit.dart';
+import '../../home/cubit/quote_cubit.dart';
+import '../../mood_tracking/cubit/insight_cubit.dart';
 import '../../journal/cubit/journal_cubit.dart';
 import '../../mood_tracking/cubit/mood_cubit.dart';
 import '../cubit/settings_cubit.dart';
@@ -51,15 +54,41 @@ class PrivacyScreen extends StatelessWidget {
     final ok = await confirmDialog(
       context,
       title: 'Delete all your data?',
-      message: 'This permanently removes every journal entry, mood check-in and conversation.',
+      message:
+          'This permanently removes every journal entry, mood check-in, '
+          'conversation and everything Alex remembers about you.',
       confirmLabel: 'Delete everything',
       destructive: true,
     );
     if (!ok || !context.mounted) return;
+    final service = context.read<AppDependencies>().accountData;
     final journal = context.read<JournalCubit>();
     final mood = context.read<MoodCubit>();
     final chat = context.read<ChatCubit>();
-    await Future.wait([journal.clearAll(), mood.clearAll(), chat.clearAll()]);
+    final quote = context.read<QuoteCubit>();
+    final insights = context.read<InsightCubit>();
+    try {
+      await service.deleteAllContent();
+    } catch (_) {
+      if (context.mounted) {
+        AppSnack.show(
+          context,
+          "We couldn't delete your data. Check your connection and try again.",
+          kind: SnackKind.error,
+        );
+      }
+      return;
+    }
+    journal.reset();
+    mood.reset();
+    quote.reset();
+    insights.reset();
+    await Future.wait([
+      journal.load(),
+      mood.load(),
+      chat.start(),
+      quote.load(),
+    ]);
     if (context.mounted) {
       AppSnack.show(
         context,
@@ -118,7 +147,9 @@ class PrivacyScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Text(
-                  'In this preview everything stays on your device and nothing is sent anywhere.',
+                  'Your data is stored in your private account and only you can access it. '
+                  'Alex keeps short notes about things you share so it can remember them in '
+                  'later chats; deleting your data removes those too.',
                   style: context.text.bodySmall,
                 ),
               ),

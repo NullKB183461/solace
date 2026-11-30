@@ -162,11 +162,8 @@ class _SkyPainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              tint(palette.cloudTop, palette.cloudTop.opacity * c.opacity),
-              tint(
-                palette.cloudBottom,
-                palette.cloudBottom.opacity * c.opacity,
-              ),
+              tint(palette.cloudTop, palette.cloudTop.a * c.opacity),
+              tint(palette.cloudBottom, palette.cloudBottom.a * c.opacity),
             ],
           ).createShader(Rect.fromLTWH(0, 0, c.width, c.width * 0.46)),
       );

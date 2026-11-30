@@ -4,7 +4,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/core.dart';
 import '../../../data/data.dart';
 import '../../../shared/shared.dart';
+import '../../journal/cubit/journal_cubit.dart';
+import '../cubit/insight_cubit.dart';
 import '../cubit/mood_cubit.dart';
+import 'widgets/day_details.dart';
+import 'widgets/day_index.dart';
+import 'widgets/mood_calendar.dart';
 import 'widgets/mood_charts.dart';
 
 enum _Range { week, month }
@@ -17,93 +22,42 @@ class MoodScreen extends StatefulWidget {
 }
 
 class _MoodScreenState extends State<MoodScreen> {
-  final _note = TextEditingController();
-  final Set<String> _emotions = {};
-  Mood? _mood;
-  bool _saving = false;
-  bool _synced = false;
   _Range _range = _Range.week;
 
-  @override
-  void initState() {
-    super.initState();
-    _syncFrom(context.read<MoodCubit>().state);
-  }
+  /// Month shown in the calendar, and the day whose details are open.
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime? _selected;
 
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  /// Fill the check-in with today's saved entry, once, when data arrives.
-  void _syncFrom(MoodState s) {
-    if (_synced || s.status != LoadStatus.ready) return;
-    _synced = true;
-    final today = s.today;
-    if (today != null) {
-      _mood = today.mood;
-      _emotions
-        ..clear()
-        ..addAll(today.emotions);
-      _note.text = today.note;
-    }
-  }
-
-  Future<void> _save() async {
-    final mood = _mood;
-    if (mood == null) {
-      Haptics.medium();
-      AppSnack.show(
-        context,
-        'Pick the face that fits best first.',
-        kind: SnackKind.error,
-      );
-      return;
-    }
-    final cubit = context.read<MoodCubit>();
-    final updating = cubit.state.today != null;
-    setState(() => _saving = true);
-    try {
-      await cubit.logToday(
-        mood,
-        emotions: _emotions.toList(),
-        note: _note.text.trim(),
-      );
-    } catch (_) {
+  void _ensureMonthLoaded() {
+    final insights = context.read<InsightCubit>();
+    final month = _month;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      setState(() => _saving = false);
-      AppSnack.show(
-        context,
-        "Couldn't save your check-in.",
-        kind: SnackKind.error,
-      );
-      return;
-    }
-    if (!mounted) return;
-    setState(() => _saving = false);
-    Haptics.success();
-    AppSnack.show(
-      context,
-      updating ? 'Check-in updated' : 'Check-in saved',
-      kind: SnackKind.success,
-    );
+      insights.loadMonth(month);
+    });
   }
 
-  Future<void> _delete(MoodEntry entry) async {
-    final cubit = context.read<MoodCubit>();
-    final removed = await cubit.delete(entry.id);
-    if (!mounted || removed == null) return;
-    AppSnack.show(
-      context,
-      'Check-in removed',
-      actionLabel: 'Undo',
-      onAction: () => cubit.restore(removed),
-    );
+  void _changeMonth(DateTime month) {
+    Haptics.light();
+    setState(() {
+      _month = DateTime(month.year, month.month);
+      _selected = null;
+    });
+  }
+
+  void _select(DateTime day) {
+    Haptics.light();
+    setState(() {
+      _selected = _selected != null && AppDates.isSameDay(_selected!, day)
+          ? null
+          : day;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    // Daily analyses load a month at a time (cached in InsightCubit).
+    _ensureMonthLoaded();
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: SafeArea(
@@ -115,22 +69,66 @@ class _MoodScreenState extends State<MoodScreen> {
               subtitle: 'However you feel is welcome here',
             ),
             Expanded(
-              child: BlocConsumer<MoodCubit, MoodState>(
-                listener: (context, s) => setState(() => _syncFrom(s)),
-                builder: (context, state) {
+              child: Builder(
+                builder: (context) {
+                  final state = context.watch<MoodCubit>().state;
+                  final journal = context.watch<JournalCubit>().state;
+                  final index = DayIndex(
+                    moods: state.entries,
+                    journals: journal.entries,
+                  );
                   return ListView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(
+                    padding: const EdgeInsets.fromLTRB(
                       AppSpacing.screen,
                       4,
                       AppSpacing.screen,
-                      AppSpacing.navClearance +
-                          12 +
-                          MediaQuery.of(context).viewInsets.bottom,
+                      AppSpacing.navClearance + 12,
                     ),
                     children: [
-                      _checkInCard(context, state),
+                      const SizedBox(height: 8),
+                      MoodCalendar(
+                        month: _month,
+                        index: index,
+                        selected: _selected,
+                        onSelect: _select,
+                        onMonthChanged: _changeMonth,
+                      ),
+                      AnimatedSize(
+                        duration: AppMotion.medium,
+                        curve: AppMotion.smooth,
+                        alignment: Alignment.topCenter,
+                        child: _selected == null
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: Center(
+                                  child: Text(
+                                    'Tap a day to see its mood, reflection and journal.',
+                                    style: context.text.bodySmall,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              )
+                            : Padding(
+                                padding: const EdgeInsets.only(top: 14),
+                                child: SoftCard(
+                                  key: ValueKey(_selected),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    18,
+                                    16,
+                                    10,
+                                    18,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: DayDetails(
+                                      day: _selected!,
+                                      onClose: () =>
+                                          setState(() => _selected = null),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                      ),
                       const SizedBox(height: 28),
                       Row(
                         children: [
@@ -147,8 +145,13 @@ class _MoodScreenState extends State<MoodScreen> {
                       _insights(context, state),
                       const SizedBox(height: 28),
                       const SectionHeader(title: 'History'),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Your last 7 days with a journal entry',
+                        style: context.text.bodySmall,
+                      ),
                       const SizedBox(height: 14),
-                      ..._history(context, state),
+                      ..._history(context, journal, index),
                     ],
                   );
                 },
@@ -156,90 +159,6 @@ class _MoodScreenState extends State<MoodScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------- check-in
-  Widget _checkInCard(BuildContext context, MoodState state) {
-    final p = context.palette;
-    final text = context.text;
-    final hasToday = state.today != null;
-
-    return SoftCard(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            hasToday ? "Today's check-in" : 'How are you feeling today?',
-            style: text.headlineSmall,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            hasToday
-                ? 'You can update it any time today.'
-                : 'Tap the face that fits best.',
-            style: text.bodyMedium?.copyWith(color: p.textSecondary),
-          ),
-          const SizedBox(height: 22),
-          MoodSelector(
-            selected: _mood,
-            onChanged: (m) => setState(() => _mood = m),
-          ),
-          AnimatedSize(
-            duration: AppMotion.medium,
-            curve: AppMotion.smooth,
-            alignment: Alignment.topCenter,
-            child: _mood == null
-                ? const SizedBox(width: double.infinity)
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 26),
-                      Text('What is behind it?', style: text.labelMedium),
-                      for (final group
-                          in AppContent.emotionCategories.entries) ...[
-                        const SizedBox(height: 14),
-                        Text(
-                          group.key.toUpperCase(),
-                          style: text.labelSmall?.copyWith(letterSpacing: 1.2),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final e in group.value)
-                              TagChip(
-                                label: e,
-                                selected: _emotions.contains(e),
-                                onTap: () => setState(() {
-                                  if (!_emotions.remove(e)) _emotions.add(e);
-                                }),
-                              ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 22),
-                      AppTextField(
-                        label: 'Note (optional)',
-                        hint: 'Anything you want to remember?',
-                        controller: _note,
-                        minLines: 2,
-                        maxLines: 4,
-                      ),
-                      const SizedBox(height: 20),
-                      AppButton(
-                        label: hasToday ? 'Update check-in' : 'Save check-in',
-                        icon: Icons.check_rounded,
-                        loading: _saving,
-                        onPressed: _save,
-                      ),
-                    ],
-                  ),
-          ),
-        ],
       ),
     );
   }
@@ -364,83 +283,152 @@ class _MoodScreenState extends State<MoodScreen> {
   }
 
   // ---------------------------------------------------------------- history
-  List<Widget> _history(BuildContext context, MoodState state) {
-    final p = context.palette;
-    final text = context.text;
-    if (state.status == LoadStatus.loading) {
+  /// The most recent 7 days on which the user wrote a journal entry (not the
+  /// last 7 calendar days). Each opens that day's full details.
+  List<Widget> _history(
+    BuildContext context,
+    JournalState journal,
+    DayIndex index,
+  ) {
+    if (journal.status == LoadStatus.loading) {
       return const [EntryListSkeleton(count: 3)];
     }
-    if (state.entries.isEmpty) {
+    if (journal.status == LoadStatus.error) {
+      return [
+        ErrorState(
+          title: "Couldn't load your journal",
+          message: 'Check your connection and try again.',
+          onRetry: context.read<JournalCubit>().load,
+        ),
+      ];
+    }
+    final days = index.recentJournalDays(7);
+    if (days.isEmpty) {
       return const [
         EmptyState(
           kind: IllustrationKind.flower,
-          title: 'No check-ins yet',
-          message: 'Your first check-in will bloom here.',
+          title: 'No journal entries yet',
+          message: 'Days you write about will bloom here.',
         ),
       ];
     }
     return [
-      for (final entry in state.entries.take(14))
+      for (final day in days)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: Dismissible(
-            key: ValueKey(entry.id),
-            direction: DismissDirection.endToStart,
-            onDismissed: (_) => _delete(entry),
-            background: Container(
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.only(right: 24),
-              decoration: BoxDecoration(
-                color: p.danger.withOpacity(0.16),
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-              ),
-              child: Icon(Icons.delete_outline_rounded, color: p.danger),
-            ),
-            child: SoftCard(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  MoodFace(mood: entry.mood, size: 46),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${AppDates.relativeDay(entry.date)} · ${AppDates.time(entry.date)}',
-                          style: text.titleSmall,
-                        ),
-                        Text(entry.mood.label, style: text.bodySmall),
-                        if (entry.emotions.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final e in entry.emotions)
-                                TagChip(label: e, small: true),
-                            ],
-                          ),
-                        ],
-                        if (entry.note.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            entry.note,
-                            style: text.bodySmall?.copyWith(
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          child: _HistoryDayCard(
+            day: day,
+            mood: index.displayMood(day),
+            entries: index.journalsOn(day),
+            onTap: () => DayDetails.showSheet(context, day),
           ),
         ),
     ];
+  }
+}
+
+class _HistoryDayCard extends StatelessWidget {
+  const _HistoryDayCard({
+    required this.day,
+    required this.mood,
+    required this.entries,
+    required this.onTap,
+  });
+
+  final DateTime day;
+  final Mood? mood;
+  final List<JournalEntry> entries;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final text = context.text;
+    final latest = entries.first;
+    final preview = latest.content.trim().isEmpty
+        ? latest.displayTitle
+        : latest.content.trim();
+    return SoftCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          mood == null
+              ? Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: p.surfaceMuted,
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Icon(
+                    Icons.edit_note_rounded,
+                    size: 22,
+                    color: p.textSecondary,
+                  ),
+                )
+              : MoodFace(mood: mood!, size: 44),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _historyDate(day),
+                        style: text.titleSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: journalTint(p),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.menu_book_rounded,
+                            size: 12,
+                            color: journalInk(p),
+                          ),
+                          if (entries.length > 1) ...[
+                            const SizedBox(width: 4),
+                            Text('${entries.length}', style: text.labelSmall),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  mood?.label ?? 'No mood recorded',
+                  style: text.bodySmall?.copyWith(color: p.plum),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  preview,
+                  style: text.bodySmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -514,4 +502,12 @@ class _RangeToggle extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Today · Nov 28", "Yesterday · Nov 27", or "Mon, Nov 23" (no repeat).
+String _historyDate(DateTime day) {
+  final relative = AppDates.relativeDay(day);
+  return relative == 'Today' || relative == 'Yesterday'
+      ? '$relative · ${AppDates.shortDate(day)}'
+      : relative;
 }

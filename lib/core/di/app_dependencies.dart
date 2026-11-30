@@ -1,11 +1,18 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
 import '../../data/data.dart';
-import '../../data/datasources/local_datasources.dart';
-import '../../data/repositories/mock/mock_repositories.dart';
-import '../../data/services/mock_ai_chat_service.dart';
+import '../../data/firebase/firebase_auth_repository.dart';
+import '../../data/firebase/firebase_chat.dart';
+import '../../data/firebase/firebase_quote_repository.dart';
+import '../../data/firebase/firebase_session.dart';
+import '../../data/firebase/firestore_entry_repositories.dart';
+import '../../data/firebase/firestore_insight_repository.dart';
+import '../../data/services/journal_reminder_service.dart';
+import '../constants/app_config.dart';
 
 /// Single place that decides which implementations the app uses.
-/// To connect a backend, build an `AppDependencies.remote()` here that returns
-/// real repositories and an AI service; no screen needs to change.
 class AppDependencies {
   const AppDependencies({
     required this.auth,
@@ -13,6 +20,11 @@ class AppDependencies {
     required this.mood,
     required this.chat,
     required this.ai,
+    required this.quotes,
+    required this.settings,
+    required this.accountData,
+    required this.insights,
+    required this.reminders,
   });
 
   final AuthRepository auth;
@@ -20,12 +32,40 @@ class AppDependencies {
   final MoodRepository mood;
   final ChatRepository chat;
   final AiChatService ai;
+  final QuoteRepository quotes;
+  final SettingsRepository settings;
+  final AccountDataService accountData;
+  final InsightRepository insights;
+  final JournalReminderService reminders;
 
-  factory AppDependencies.mock() => AppDependencies(
-    auth: MockAuthRepository(LocalAuthDataSource()),
-    journal: MockJournalRepository(LocalJournalDataSource()),
-    mood: MockMoodRepository(LocalMoodDataSource()),
-    chat: MockChatRepository(LocalChatDataSource()),
-    ai: MockAiChatService(),
-  );
+  /// Real Firebase Auth, Firestore and Cloud Functions. Private API keys
+  /// live only in the backend; the app calls authenticated functions.
+  factory AppDependencies.firebase() {
+    final auth = FirebaseAuth.instance;
+    final db = FirebaseFirestore.instance;
+    final functions = FirebaseFunctions.instanceFor(
+      region: AppConfig.functionsRegion,
+    );
+
+    if (AppConfig.useEmulators) {
+      final host = AppConfig.emulatorHost;
+      auth.useAuthEmulator(host, 9099);
+      db.useFirestoreEmulator(host, 8080);
+      functions.useFunctionsEmulator(host, 5001);
+    }
+
+    final session = FirebaseSession(auth, db);
+    return AppDependencies(
+      auth: FirebaseAuthRepository(session, functions),
+      journal: FirestoreJournalRepository(session),
+      mood: FirestoreMoodRepository(session),
+      chat: FirestoreChatRepository(session, functions),
+      ai: CloudAlexService(functions),
+      quotes: FirebaseQuoteRepository(session, functions),
+      settings: FirestoreSettingsRepository(session),
+      accountData: CloudAccountDataService(functions),
+      insights: FirestoreInsightRepository(session),
+      reminders: JournalReminderService(),
+    );
+  }
 }

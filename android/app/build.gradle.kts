@@ -9,12 +9,17 @@ plugins {
 
 android {
     namespace = "com.example.solace"
-    compileSdk = flutter.compileSdkVersion
+    // 37 is required to compile flutter_local_notifications 23 and
+    // androidx.core 1.19 (journal reminders). Only the compile SDK changes;
+    // targetSdk/minSdk below are untouched, so runtime behaviour is unchanged.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Required by flutter_local_notifications (scheduled journal reminders).
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -49,4 +54,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

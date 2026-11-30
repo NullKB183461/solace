@@ -46,3 +46,19 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Secrets: never commit. `.env.example` (placeholders only) is tracked.
+.env
+.env.*
+!.env.example
+**/.secret.local
+**/.runtimeconfig.json
+
+# Cloud Functions build output and dependencies
+functions/node_modules/
+functions/lib/
+
+# Firebase emulator / CLI artefacts
+.firebase/
+*-debug.log
+firebase-export-*/

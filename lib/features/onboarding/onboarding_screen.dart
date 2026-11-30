@@ -33,7 +33,7 @@ const _slides = <_Slide>[
   ),
   _Slide(
     'Someone to talk to',
-    'A calm companion for thinking out loud. Right now it is a preview with sample replies, not real advice.',
+    'Alex is an AI companion for thinking out loud, as a friend or a calm, reflective guide. Not a substitute for professional care.',
     IllustrationKind.chat,
   ),
 ];
@@ -116,7 +116,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     width: i == _page ? 26 : 8,
                     height: 8,
                     decoration: BoxDecoration(
-                      color: i == _page ? p.primary : p.accent.withOpacity(0.5),
+                      color: i == _page
+                          ? p.primary
+                          : p.accent.withValues(alpha: 0.5),
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),

@@ -1,0 +1,169 @@
+rules_version = '2';
+
+// Solace security rules.
+// - Every document lives under users/{uid}; only that signed-in user can
+//   reach it. There is no cross-user access anywhere.
+// - Server-owned data (conversations, messages, memories, daily analyses,
+//   daily quote, scheduling fields) is written only by Cloud Functions
+//   (Admin SDK bypasses these rules); clients get read access where the UI
+//   needs it, or none at all.
+// - Client writes are validated: allowed keys, types and sizes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function data() {
+      return request.resource.data;
+    }
+
+    function onlyKeys(keys) {
+      return data().keys().hasOnly(keys);
+    }
+
+    function changedOnly(keys) {
+      return data().diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function str(v, min, max) {
+      return v is string && v.size() >= min && v.size() <= max;
+    }
+
+    function optStr(m, key, max) {
+      return !(key in m) || str(m[key], 0, max);
+    }
+
+    function optBool(m, key) {
+      return !(key in m) || m[key] is bool;
+    }
+
+    // ---------------------------------------------------------------- users
+    match /users/{uid} {
+      function validProfile() {
+        return str(data().name, 1, 80)
+          && str(data().email, 3, 254)
+          && data().email == request.auth.token.email
+          && str(data().bio, 0, 500)
+          && data().joinedAt is timestamp
+          && data().updatedAt is timestamp
+          && data().utcOffsetMinutes is int
+          && data().utcOffsetMinutes >= -840
+          && data().utcOffsetMinutes <= 840;
+      }
+
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && onlyKeys(['name', 'email', 'bio', 'joinedAt', 'updatedAt', 'utcOffsetMinutes'])
+        && validProfile();
+      // Scheduling fields (analysisNextDueAt, ...) are server-owned.
+      allow update: if isOwner(uid)
+        && changedOnly(['name', 'email', 'bio', 'updatedAt', 'utcOffsetMinutes'])
+        && validProfile()
+        && data().joinedAt == resource.data.joinedAt;
+      allow delete: if false; // via the deleteMyData function
+
+      // ------------------------------------------------------------ settings
+      match /settings/{docId} {
+        allow read: if isOwner(uid);
+        allow write: if isOwner(uid)
+          && docId == 'preferences'
+          && onlyKeys(['themeMode', 'dailyReminder', 'reminderTime', 'weeklySummary',
+                       'gentleNudges', 'hidePreviews', 'onboardingDone', 'updatedAt'])
+          && optStr(data(), 'themeMode', 10)
+          && optStr(data(), 'reminderTime', 5)
+          && optBool(data(), 'dailyReminder')
+          && optBool(data(), 'weeklySummary')
+          && optBool(data(), 'gentleNudges')
+          && optBool(data(), 'hidePreviews')
+          && optBool(data(), 'onboardingDone');
+      }
+
+      // ------------------------------------------------------------ journals
+      match /journals/{entryId} {
+        function validEntry() {
+          return onlyKeys(['title', 'content', 'mood', 'category', 'tags', 'createdAt', 'updatedAt'])
+            && str(data().title, 0, 200)
+            && str(data().content, 0, 50000)
+            && (data().mood == null
+                || data().mood in ['joyful', 'calm', 'okay', 'low', 'stressed'])
+            && str(data().category, 1, 40)
+            && data().tags is list
+            && data().tags.size() <= 20
+            && data().createdAt is timestamp
+            && data().updatedAt is timestamp;
+        }
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validEntry();
+      }
+
+      // --------------------------------------------------------------- moods
+      match /moods/{moodId} {
+        function validMood() {
+          return onlyKeys(['mood', 'emotions', 'note', 'date', 'createdAt', 'updatedAt'])
+            && data().mood in ['joyful', 'calm', 'okay', 'low', 'stressed']
+            && data().emotions is list
+            && data().emotions.size() <= 20
+            && str(data().note, 0, 2000)
+            && data().date is timestamp
+            && data().createdAt is timestamp
+            && data().updatedAt is timestamp;
+        }
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validMood();
+      }
+
+      // ------------------------------------------------------- conversations
+      // Created and appended to only by sendAlexMessage. The owner may rename
+      // a conversation or switch its mode; deletion goes through a function
+      // (recursive delete of messages).
+      match /conversations/{conversationId} {
+        allow read: if isOwner(uid);
+        allow create, delete: if false;
+        allow update: if isOwner(uid)
+          && changedOnly(['title', 'titleSource', 'mode'])
+          && data().mode in ['friend', 'psychologist']
+          && str(data().title, 1, 80)
+          && (!('title' in data().diff(resource.data).affectedKeys())
+              || data().titleSource == 'user');
+
+        match /messages/{messageId} {
+          allow read: if isOwner(uid);
+          allow write: if false;
+        }
+      }
+
+      // ------------------------------------------------------------ memories
+      // Readable by the owner (future memory management UI); all changes go
+      // through authenticated functions.
+      match /memories/{memoryId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+
+      // ----------------------------------------------------- daily analyses
+      // Written only by the scheduled backend analysis. The owner may read
+      // their own analyses (shown in the Mood calendar's day details).
+      match /daily_analyses/{analysisId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+
+      // --------------------------------------------------------- daily quote
+      match /daily_quote/{docId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

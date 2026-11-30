@@ -21,9 +21,8 @@ class MoodState {
 }
 
 class MoodCubit extends Cubit<MoodState> {
-  MoodCubit(this._repository) : super(const MoodState()) {
-    load();
-  }
+  /// Loaded by the session listener in app.dart once a user is signed in.
+  MoodCubit(this._repository) : super(const MoodState());
 
   final MoodRepository _repository;
 
@@ -83,4 +82,7 @@ class MoodCubit extends Cubit<MoodState> {
     await _repository.clear();
     emit(state.copyWith(entries: const []));
   }
+
+  /// Forgets the previous user's check-ins (sign-out / data deletion).
+  void reset() => emit(const MoodState());
 }

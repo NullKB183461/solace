@@ -109,7 +109,7 @@ class JournalDetailScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
                         decoration: BoxDecoration(
-                          color: moodColor(entry.mood!).withOpacity(0.28),
+                          color: moodColor(entry.mood!).withValues(alpha: 0.28),
                           borderRadius: BorderRadius.circular(AppRadius.pill),
                           border: Border.all(color: p.border),
                         ),

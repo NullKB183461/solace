@@ -52,7 +52,8 @@ class AboutScreen extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Solace is not a medical service and does not replace professional care. '
-                    'The companion in this preview only gives scripted sample replies. '
+                    'Alex is an AI companion: it can be wrong, is not a therapist, and cannot '
+                    'diagnose or treat anything. '
                     'If you are in crisis or may be in danger, please contact your local '
                     'emergency number or a crisis line.',
                     style: text.bodySmall,

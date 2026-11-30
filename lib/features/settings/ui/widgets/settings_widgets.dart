@@ -55,7 +55,7 @@ class _TileIcon extends StatelessWidget {
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: (destructive ? p.danger : p.primary).withOpacity(0.14),
+        color: (destructive ? p.danger : p.primary).withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(13),
       ),
       child: Icon(icon, size: 21, color: color),

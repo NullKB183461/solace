@@ -1,43 +1,59 @@
+import 'alex_mode.dart';
+
+enum MessageStatus { sent, sending, failed }
+
 class ChatMessage {
   const ChatMessage({
     required this.id,
     required this.text,
     required this.isUser,
     required this.sentAt,
+    this.index = -1,
+    this.status = MessageStatus.sent,
   });
 
   final String id;
   final String text;
   final bool isUser;
   final DateTime sentAt;
+
+  /// Position in the conversation (assigned by the server; -1 while sending).
+  final int index;
+  final MessageStatus status;
+
+  ChatMessage copyWith({MessageStatus? status}) => ChatMessage(
+    id: id,
+    text: text,
+    isUser: isUser,
+    sentAt: sentAt,
+    index: index,
+    status: status ?? this.status,
+  );
 }
 
+/// Conversation metadata (messages are loaded separately, in pages).
 class ChatSession {
   const ChatSession({
     required this.id,
     required this.title,
-    required this.messages,
+    required this.mode,
     required this.updatedAt,
+    this.preview = '',
+    this.messageCount = 0,
   });
 
   final String id;
   final String title;
-  final List<ChatMessage> messages;
+  final AlexMode mode;
   final DateTime updatedAt;
+  final String preview;
+  final int messageCount;
+}
 
-  String get preview =>
-      messages.isEmpty ? 'New conversation' : messages.last.text;
+/// One page of messages, oldest first.
+class MessagePage {
+  const MessagePage({required this.messages, required this.hasMore});
 
-  ChatSession copyWith({
-    String? title,
-    List<ChatMessage>? messages,
-    DateTime? updatedAt,
-  }) {
-    return ChatSession(
-      id: id,
-      title: title ?? this.title,
-      messages: messages ?? this.messages,
-      updatedAt: updatedAt ?? this.updatedAt,
-    );
-  }
+  final List<ChatMessage> messages;
+  final bool hasMore;
 }

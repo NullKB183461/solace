@@ -4,4 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds only: lets the app reach the local Firebase emulators
+         (http://10.0.2.2) when run with USE_FIREBASE_EMULATORS=true.
+         Release builds are unaffected. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

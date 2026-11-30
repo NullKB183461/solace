@@ -4,20 +4,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/core.dart';
 import '../../../shared/shared.dart';
 import '../cubit/settings_cubit.dart';
+import 'widgets/journal_reminder_section.dart';
 import 'widgets/settings_widgets.dart';
 
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
-
-  Future<void> _pickTime(BuildContext context, SettingsState s) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: s.reminderTime,
-    );
-    if (picked != null && context.mounted) {
-      context.read<SettingsCubit>().setReminderTime(picked);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,14 +33,14 @@ class NotificationsScreen extends StatelessWidget {
                     title: 'Daily reminder',
                     subtitle: 'A gentle nudge to write or check in',
                     value: s.dailyReminder,
-                    onChanged: cubit.setDailyReminder,
+                    onChanged: (v) => setJournalReminder(context, v),
                   ),
                   if (s.dailyReminder)
                     SettingsTile(
                       icon: Icons.schedule_rounded,
                       title: 'Reminder time',
                       subtitle: s.reminderTime.format(context),
-                      onTap: () => _pickTime(context, s),
+                      onTap: () => pickJournalReminderTime(context),
                     ),
                 ],
               ),
@@ -77,8 +68,9 @@ class NotificationsScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Text(
-                  'These preferences are saved in this preview. Real device notifications '
-                  'will be connected together with the backend.',
+                  'The daily reminder is the same journal reminder found under Account. '
+                  'Weekly summaries and gentle nudges are saved as preferences and are not '
+                  'sent as notifications yet.',
                   style: context.text.bodySmall,
                 ),
               ),

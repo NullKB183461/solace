@@ -177,7 +177,9 @@ class _NavButton extends StatelessWidget {
             vertical: 10,
           ),
           decoration: BoxDecoration(
-            color: selected ? p.primary.withOpacity(0.16) : Colors.transparent,
+            color: selected
+                ? p.primary.withValues(alpha: 0.16)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(22),
           ),
           child: Row(

@@ -27,15 +27,22 @@ class AccountActions {
     final ok = await confirmDialog(
       context,
       title: 'Delete your account?',
-      message: 'This removes your account and cannot be undone.',
+      message:
+          'This permanently deletes your account, journal, moods, conversations '
+          'and everything Alex remembers. It cannot be undone.',
       confirmLabel: 'Delete account',
       destructive: true,
     );
     if (!ok || !context.mounted) return;
     final nav = context.read<NavCubit>();
     final auth = context.read<AuthCubit>();
+    final error = await auth.deleteAccount();
+    if (!context.mounted) return;
+    if (error != null) {
+      AppSnack.show(context, error, kind: SnackKind.error);
+      return;
+    }
     AppRouter.popToRoot(context);
     nav.goTo(NavCubit.home);
-    await auth.deleteAccount();
   }
 }

@@ -1,26 +1,23 @@
-/// Central place for environment and behaviour settings.
-/// Swap [useMockData] (and the wiring in `core/di/app_dependencies.dart`)
-/// when a real backend becomes available.
-enum AppEnvironment { development, production }
-
+/// Central place for app-wide, non-secret settings.
+///
+/// The app holds NO private API keys. API Ninjas and both Groq models are
+/// called only by Cloud Functions, which read their keys from Secret Manager
+/// (or the git-ignored root `.env` when running in the emulator).
 class AppConfig {
   static const appName = 'Solace';
   static const version = '1.0.0';
-  static const environment = AppEnvironment.development;
 
-  /// Future backend base URL. Pass it with:
-  /// flutter run --dart-define=SOLACE_API_URL=https://api.example.com
-  static const apiBaseUrl = String.fromEnvironment('SOLACE_API_URL');
+  /// Must match the region the Cloud Functions are deployed to.
+  static const functionsRegion = 'us-central1';
 
-  static const useMockData = true;
-
-  /// Demo account for the mock auth repository. Remove when a backend exists.
-  static const demoEmail = 'demo@solace.app';
-  static const demoPassword = 'solace123';
-
-  /// Simulated network delays so loading states are visible.
-  static const mockLatency = Duration(milliseconds: 900);
-  static const mockAiLatency = Duration(milliseconds: 1900);
+  /// Point the app at the local Firebase emulators:
+  /// flutter run --dart-define=USE_FIREBASE_EMULATORS=true
+  /// (Android emulator reaches the host machine at 10.0.2.2.)
+  static const useEmulators = bool.fromEnvironment('USE_FIREBASE_EMULATORS');
+  static const emulatorHost = String.fromEnvironment(
+    'FIREBASE_EMULATOR_HOST',
+    defaultValue: '10.0.2.2',
+  );
 
   /// Words that fill the daily journaling ring.
   static const dailyWordGoal = 100;

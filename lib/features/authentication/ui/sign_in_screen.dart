@@ -49,12 +49,6 @@ class _SignInScreenState extends State<SignInScreen> {
     if (error != null) Haptics.medium();
   }
 
-  void _useDemo() {
-    _email.text = AppConfig.demoEmail;
-    _password.text = AppConfig.demoPassword;
-    _submit();
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -106,13 +100,6 @@ class _SignInScreenState extends State<SignInScreen> {
             const SizedBox(height: 4),
             FormErrorBanner(message: _error),
             AppButton(label: 'Sign in', loading: _loading, onPressed: _submit),
-            const SizedBox(height: 14),
-            AppButton(
-              label: 'Try the demo account',
-              icon: Icons.auto_awesome_rounded,
-              variant: AppButtonVariant.soft,
-              onPressed: _loading ? null : _useDemo,
-            ),
             const SizedBox(height: 28),
             Center(
               child: Wrap(

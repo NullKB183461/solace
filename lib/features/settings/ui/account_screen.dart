@@ -6,6 +6,7 @@ import '../../../shared/shared.dart';
 import '../../authentication/account_actions.dart';
 import '../../authentication/cubit/auth_cubit.dart';
 import 'widgets/change_password_sheet.dart';
+import 'widgets/journal_reminder_section.dart';
 import 'widgets/settings_widgets.dart';
 
 class AccountScreen extends StatelessWidget {
@@ -52,6 +53,8 @@ class AccountScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 22),
+          const JournalReminderSection(),
           const SizedBox(height: 22),
           SettingsGroup(
             children: [

@@ -43,7 +43,8 @@ class MoodSelector extends StatelessWidget {
                         boxShadow: selected == mood
                             ? [
                                 BoxShadow(
-                                  color: moodColor(mood).withOpacity(0.75),
+                                  color: moodColor(mood)
+                                      .withValues(alpha: 0.75),
                                   blurRadius: 20,
                                   spreadRadius: 1,
                                 ),
