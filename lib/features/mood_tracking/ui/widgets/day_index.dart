@@ -32,6 +32,9 @@ class DayIndex {
 
   bool hasJournal(DateTime day) => journalsOn(day).isNotEmpty;
 
+  /// Whether anything was recorded on [day] (a journal entry or check-in).
+  bool hasActivity(DateTime day) => hasJournal(day) || moodOn(day) != null;
+
   /// The day's mood: the check-in if there is one, else the mood tagged on
   /// that day's most recent journal entry.
   Mood? displayMood(DateTime day) {

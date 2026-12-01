@@ -5,6 +5,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }],
+  "crons": [{ "path": "/api/tick", "schedule": "30 17 * * *" }],
   "functions": {
     "api/index.js": { "maxDuration": 300, "includeFiles": "lib/**" }
   }

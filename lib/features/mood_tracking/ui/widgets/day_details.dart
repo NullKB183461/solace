@@ -13,26 +13,36 @@ import 'check_in_sheet.dart';
 import 'day_index.dart';
 
 /// Everything recorded for one day: mood, the nightly daily reflection
-/// (analysis), and journal entries. Shown under the calendar when a day is
-/// selected, and in a sheet (with full journal text) from History.
+/// (analysis), and journal entries. Shown in a bottom sheet (with full
+/// journal text) from the calendar and from History.
 class DayDetails extends StatelessWidget {
   const DayDetails({
     super.key,
     required this.day,
-    this.onClose,
     this.fullJournal = false,
   });
 
   final DateTime day;
-  final VoidCallback? onClose;
 
   /// Show complete journal text instead of a short preview.
   final bool fullJournal;
 
   /// Opens the full details for [day] in a bottom sheet.
   static Future<void> showSheet(BuildContext context, DateTime day) {
-    // Make sure that month's analyses are available.
-    context.read<InsightCubit>().loadMonth(day);
+    final insights = context.read<InsightCubit>();
+    final date = AppDates.dateOnly(day);
+    final isPast = date.isBefore(AppDates.dateOnly(DateTime.now()));
+    final ready = insights.state.forDay(date)?.isReady ?? false;
+    // A past day's reflection may have been prepared since the month was
+    // first loaded: re-read it, and ask the backend to catch up if it's late.
+    insights.loadMonth(day, force: isPast && !ready);
+    if (isPast && !ready) {
+      final index = DayIndex(
+        moods: context.read<MoodCubit>().state.entries,
+        journals: context.read<JournalCubit>().state.entries,
+      );
+      if (index.hasActivity(date)) insights.syncWithServer();
+    }
     return showSoftSheet<void>(
       context,
       builder: (sheetContext) => ConstrainedBox(
@@ -89,13 +99,6 @@ class DayDetails extends StatelessWidget {
                 ],
               ),
             ),
-            if (onClose != null)
-              IconButton(
-                tooltip: 'Close day details',
-                visualDensity: VisualDensity.compact,
-                onPressed: onClose,
-                icon: Icon(Icons.close_rounded, color: p.textSecondary),
-              ),
           ],
         ),
         const SizedBox(height: 16),
@@ -118,6 +121,7 @@ class DayDetails extends StatelessWidget {
             child: _AnalysisPart(
               day: date,
               isToday: isToday,
+              hasActivity: index.hasActivity(date),
               insight: insights.forDay(date),
               loading: insights.isLoading(date),
               failed: insights.hasFailed(date),
@@ -329,6 +333,7 @@ class _AnalysisPart extends StatelessWidget {
   const _AnalysisPart({
     required this.day,
     required this.isToday,
+    required this.hasActivity,
     required this.insight,
     required this.loading,
     required this.failed,
@@ -336,6 +341,9 @@ class _AnalysisPart extends StatelessWidget {
 
   final DateTime day;
   final bool isToday;
+
+  /// Whether a journal entry or check-in exists for [day].
+  final bool hasActivity;
   final DailyInsight? insight;
   final bool loading;
   final bool failed;
@@ -415,10 +423,25 @@ class _AnalysisPart extends StatelessWidget {
       );
     }
     final status = i?.status;
-    if (status == 'pending' || status == 'processing' || status == 'failed') {
+    if (status == 'pending' || status == 'processing') {
       return const _Note(
         icon: Icons.hourglass_empty_rounded,
-        text: "This day's reflection isn't ready yet.",
+        text: "This day's reflection is being prepared. It'll appear here in a moment.",
+      );
+    }
+    if (status == 'failed') {
+      return const _Note(
+        icon: Icons.hourglass_empty_rounded,
+        text: "We couldn't prepare this reflection yet. It will be retried automatically.",
+      );
+    }
+    // No analysis yet for a past day that has entries: it hasn't been
+    // prepared (e.g. a scheduled run was missed). Opening this sheet asked
+    // the backend to catch up, so say so instead of "no reflection".
+    if (i == null && hasActivity) {
+      return const _Note(
+        icon: Icons.hourglass_empty_rounded,
+        text: "This day's reflection is on its way. Check back in a minute.",
       );
     }
     return const _Note(

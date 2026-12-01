@@ -13,6 +13,6 @@ Future<void> main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final dependencies = AppDependencies.firebase();
-  await dependencies.reminders.init();
+  await dependencies.notifications.init();
   runApp(SolaceApp(dependencies: dependencies));
 }

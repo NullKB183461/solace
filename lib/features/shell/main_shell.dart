@@ -1,25 +1,72 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/core.dart';
+import '../../core/di/app_dependencies.dart';
+import '../../data/services/notification_service.dart';
 import '../../shared/shared.dart';
 import '../ai_companion/ui/chat_screen.dart';
 import '../home/ui/home_screen.dart';
 import '../journal/ui/journal_list_screen.dart';
+import '../mood_tracking/cubit/insight_cubit.dart';
 import '../mood_tracking/ui/mood_screen.dart';
 import '../profile/ui/profile_screen.dart';
 import 'nav_cubit.dart';
+import 'widgets/floating_alex_button.dart';
 
 /// Tabs + floating glass navigation bar.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
+
+  /// Space the navigation bar takes above the bottom safe area
+  /// (12 margin + ~60 bar), plus a small gap.
+  static const navBarReserve = 86.0;
 
   @override
   State<MainShell> createState() => _MainShellState();
 }
 
 class _MainShellState extends State<MainShell>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  StreamSubscription<NotificationTarget>? _taps;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final notifications = context.read<AppDependencies>().notifications;
+    _taps = notifications.taps.listen(_open);
+    final launch = notifications.takeLaunchTarget();
+    if (launch != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _open(launch));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back in the app (e.g. the next morning): catch up an overdue
+    // reflection if the scheduler missed it. Throttled in the cubit.
+    if (state == AppLifecycleState.resumed) {
+      context.read<InsightCubit>().syncWithServer();
+    }
+  }
+
+  /// A tapped notification opens the tab it is about.
+  void _open(NotificationTarget target) {
+    if (!mounted) return;
+    final nav = context.read<NavCubit>();
+    switch (target) {
+      case NotificationTarget.journal:
+        nav.goTo(NavCubit.journal);
+      case NotificationTarget.mood:
+        nav.goTo(NavCubit.mood);
+      case NotificationTarget.home:
+        nav.goTo(NavCubit.home);
+    }
+  }
+
   late final AnimationController _fade = AnimationController(
     vsync: this,
     duration: AppMotion.medium,
@@ -40,6 +87,8 @@ class _MainShellState extends State<MainShell>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _taps?.cancel();
     _fade.dispose();
     super.dispose();
   }
@@ -50,6 +99,7 @@ class _MainShellState extends State<MainShell>
     return BlocConsumer<NavCubit, int>(
       listener: (context, _) => _fade.forward(from: 0),
       builder: (context, index) {
+        final showAlex = index == NavCubit.home && !keyboardOpen;
         return Scaffold(
           resizeToAvoidBottomInset: false,
           body: Stack(
@@ -57,6 +107,24 @@ class _MainShellState extends State<MainShell>
               FadeTransition(
                 opacity: _opacity,
                 child: IndexedStack(index: index, children: _pages),
+              ),
+              // Floating shortcut to Alex, on Home only.
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: !showAlex,
+                  child: AnimatedOpacity(
+                    opacity: showAlex ? 1 : 0,
+                    duration: AppMotion.medium,
+                    curve: AppMotion.smooth,
+                    child: FloatingAlexButton(
+                      bottomReserved:
+                          MediaQuery.of(context).padding.bottom +
+                          MainShell.navBarReserve,
+                      onPressed: () =>
+                          context.read<NavCubit>().goTo(NavCubit.companion),
+                    ),
+                  ),
+                ),
               ),
               Positioned(
                 left: 16,

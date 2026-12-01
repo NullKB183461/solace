@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'core/core.dart';
 import 'core/di/app_dependencies.dart';
-import 'data/services/journal_reminder_service.dart';
+import 'data/services/notification_service.dart';
 import 'features/ai_companion/cubit/chat_cubit.dart';
 import 'features/authentication/cubit/auth_cubit.dart';
 import 'features/authentication/ui/sign_in_screen.dart';
@@ -42,8 +44,8 @@ class SolaceApp extends StatelessWidget {
           ),
         ],
         child: _SessionSync(
-          child: _ReminderSync(
-            reminders: dependencies.reminders,
+          child: _NotificationSync(
+            notifications: dependencies.notifications,
             child: BlocBuilder<SettingsCubit, SettingsState>(
               buildWhen: (a, b) => a.themeMode != b.themeMode,
               builder: (context, settings) {
@@ -65,26 +67,74 @@ class SolaceApp extends StatelessWidget {
   }
 }
 
-/// Keeps the device's daily journal reminder in step with the saved
-/// preference: scheduled when enabled (and notifications are allowed),
-/// rescheduled when the time changes, cancelled when disabled or signed out.
-class _ReminderSync extends StatelessWidget {
-  const _ReminderSync({required this.reminders, required this.child});
+/// Keeps the device's scheduled notifications (daily reminder, weekly
+/// summary, gentle nudges) in step with the saved preferences: scheduled
+/// when enabled and allowed, rescheduled when settings change, cancelled
+/// when disabled or signed out. The weekly summary's numbers are refreshed
+/// whenever journal entries or check-ins change, and on app resume (e.g.
+/// after the user allows notifications in system settings).
+class _NotificationSync extends StatefulWidget {
+  const _NotificationSync({required this.notifications, required this.child});
 
-  final JournalReminderService reminders;
+  final NotificationService notifications;
   final Widget child;
 
-  Future<void> _apply(bool signedIn, SettingsState s) async {
+  @override
+  State<_NotificationSync> createState() => _NotificationSyncState();
+}
+
+class _NotificationSyncState extends State<_NotificationSync>
+    with WidgetsBindingObserver {
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _schedule();
+  }
+
+  /// Coalesces bursts of changes (e.g. loading entries) into one update.
+  void _schedule([Duration delay = const Duration(milliseconds: 600)]) {
+    _debounce?.cancel();
+    _debounce = Timer(delay, _apply);
+  }
+
+  Future<void> _apply() async {
+    if (!mounted) return;
+    final s = context.read<SettingsCubit>().state;
+    final signedIn = context.read<AuthCubit>().state.isAuthenticated;
+    final journals = context.read<JournalCubit>().state.entries;
+    final moods = context.read<MoodCubit>().state.entries;
     try {
-      if (signedIn &&
-          s.dailyReminder &&
-          await reminders.notificationsAllowed()) {
-        await reminders.scheduleDaily(s.reminderTime);
-      } else {
-        await reminders.cancel();
+      if (!signedIn) {
+        await widget.notifications.cancelAll();
+        return;
       }
+      await widget.notifications.sync(
+        signedIn: signedIn,
+        prefs: NotificationPrefs(
+          dailyReminder: s.dailyReminder,
+          reminderTime: s.reminderTime,
+          weeklySummary: s.weeklySummary,
+          gentleNudges: s.gentleNudges,
+        ),
+        journals: journals,
+        moods: moods,
+      );
     } catch (e) {
-      debugPrint('Could not update journal reminder: $e');
+      debugPrint('Could not update notifications: $e');
     }
   }
 
@@ -95,17 +145,25 @@ class _ReminderSync extends StatelessWidget {
         BlocListener<SettingsCubit, SettingsState>(
           listenWhen: (a, b) =>
               a.dailyReminder != b.dailyReminder ||
-              a.reminderTime != b.reminderTime,
-          listener: (context, s) =>
-              _apply(context.read<AuthCubit>().state.isAuthenticated, s),
+              a.reminderTime != b.reminderTime ||
+              a.weeklySummary != b.weeklySummary ||
+              a.gentleNudges != b.gentleNudges,
+          listener: (_, _) => _schedule(Duration.zero),
         ),
         BlocListener<AuthCubit, AuthState>(
           listenWhen: (a, b) => a.user?.id != b.user?.id,
-          listener: (context, auth) =>
-              _apply(auth.isAuthenticated, context.read<SettingsCubit>().state),
+          listener: (_, _) => _schedule(),
+        ),
+        BlocListener<JournalCubit, JournalState>(
+          listenWhen: (a, b) => a.entries != b.entries,
+          listener: (_, _) => _schedule(),
+        ),
+        BlocListener<MoodCubit, MoodState>(
+          listenWhen: (a, b) => a.entries != b.entries,
+          listener: (_, _) => _schedule(),
         ),
       ],
-      child: child,
+      child: widget.child,
     );
   }
 }
@@ -129,8 +187,10 @@ class _SessionSync extends StatelessWidget {
         final quote = context.read<QuoteCubit>();
         final settings = context.read<SettingsCubit>();
         // Analyses load per month from the Mood calendar; always start clean.
-        context.read<InsightCubit>().reset();
+        final insights = context.read<InsightCubit>()..reset();
         if (auth.user != null) {
+          // Catch up a reflection a missed scheduler run left undone.
+          insights.syncWithServer();
           journal.load();
           mood.load();
           chat.start();

@@ -1,16 +1,19 @@
-# Free replacement for Cloud Scheduler: calls the backend's /api/tick so
-# users whose daily analysis is due get processed.
+# Extra trigger for the daily analysis: calls the backend's /api/tick so
+# users whose analysis is due get processed.
+#
+# This is a best-effort backup only. GitHub's free `schedule` trigger can be
+# delayed or dropped entirely (it ran once in the first ~30 hours here).
+# The analysis no longer depends on it:
+#   - Vercel Cron calls /api/tick once a day (functions/vercel.json), and
+#   - the app catches up an overdue analysis when it opens (syncMyAnalysis).
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   SOLACE_API_URL  e.g. https://your-app.vercel.app   (no trailing slash)
 #   CRON_SECRET     same value as the CRON_SECRET env var on the server
 #
-# Hourly, like the original Cloud Scheduler job. Each user's analysis is due
-# at 00:30 their local time, so a run up to an hour late is fine.
-# Minute 17 avoids the busy top of the hour, when GitHub delays (and can
-# drop) scheduled runs. Hourly also stays inside the free Actions allowance
-# for private repos (~720 billed minutes/month); every 15 min would not.
-# In public repos GitHub disables schedules after 60 days of no activity.
+# Minute 17 avoids the busy top of the hour. Hourly stays inside the free
+# Actions allowance for private repos. In public repos GitHub disables
+# schedules after 60 days of no repo activity.
 name: Daily analysis tick
 
 on:
@@ -28,9 +31,10 @@ jobs:
           SOLACE_API_URL: ${{ secrets.SOLACE_API_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
+          # Fail loudly: a green run must mean the tick really ran.
           if [ -z "$SOLACE_API_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "SOLACE_API_URL or CRON_SECRET is not set; skipping."
-            exit 0
+            echo "::error::SOLACE_API_URL or CRON_SECRET repository secret is not set."
+            exit 1
           fi
           curl --fail-with-body -sS -m 290 -X POST \
             -H "Authorization: Bearer $CRON_SECRET" \
