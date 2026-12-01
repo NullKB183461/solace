@@ -20,14 +20,14 @@ import "../lib/firestore"; // initialises the Admin SDK
 import { sendAlexMessageHandler } from "../alex/chat";
 import { processAfterReply } from "../alex/pipeline";
 import { getDailyQuoteHandler } from "../quotes/dailyQuote";
-import { processDueUsers, syncAnalysisSchedule } from "../analysis/scheduler";
+import { processDueUsers, syncAnalysisSchedule, syncMyAnalysisHandler } from "../analysis/scheduler";
 import {
   deleteConversationHandler,
   deleteMyDataHandler,
   deleteMyMemoryHandler,
   updateMyMemoryHandler,
 } from "../account/data";
-import { setAfterReplyRunner } from "../lib/background";
+import { setAfterReplyRunner, setBackgroundRunner } from "../lib/background";
 
 type Handler = (request: CallableRequest<unknown>) => Promise<unknown>;
 
@@ -38,6 +38,7 @@ const CALLABLES: Record<string, Handler> = {
   deleteMyData: deleteMyDataHandler,
   updateMyMemory: updateMyMemoryHandler,
   deleteMyMemory: deleteMyMemoryHandler,
+  syncMyAnalysis: syncMyAnalysisHandler,
 };
 
 /**
@@ -90,6 +91,9 @@ export function createApp(keepAlive: KeepAlive = (p) => void p.catch(() => undef
         logger.error("after_reply_failed", { uid, cid, error: String(err) }),
       ),
     );
+  });
+  setBackgroundRunner((work) => {
+    keepAlive(work.catch((err) => logger.error("background_failed", { error: String(err) })));
   });
 
   const app = express();

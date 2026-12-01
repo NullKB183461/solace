@@ -24,7 +24,8 @@ class MoodScreen extends StatefulWidget {
 class _MoodScreenState extends State<MoodScreen> {
   _Range _range = _Range.week;
 
-  /// Month shown in the calendar, and the day whose details are open.
+  /// Month shown in the calendar, and the day whose details sheet is open
+  /// (highlighted in the calendar while the sheet is showing).
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime? _selected;
 
@@ -45,13 +46,12 @@ class _MoodScreenState extends State<MoodScreen> {
     });
   }
 
-  void _select(DateTime day) {
+  /// Opens the same day-details sheet as a History card.
+  Future<void> _select(DateTime day) async {
     Haptics.light();
-    setState(() {
-      _selected = _selected != null && AppDates.isSameDay(_selected!, day)
-          ? null
-          : day;
-    });
+    setState(() => _selected = day);
+    await DayDetails.showSheet(context, day);
+    if (mounted) setState(() => _selected = null);
   }
 
   @override
@@ -93,41 +93,15 @@ class _MoodScreenState extends State<MoodScreen> {
                         onSelect: _select,
                         onMonthChanged: _changeMonth,
                       ),
-                      AnimatedSize(
-                        duration: AppMotion.medium,
-                        curve: AppMotion.smooth,
-                        alignment: Alignment.topCenter,
-                        child: _selected == null
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: 10),
-                                child: Center(
-                                  child: Text(
-                                    'Tap a day to see its mood, reflection and journal.',
-                                    style: context.text.bodySmall,
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                              )
-                            : Padding(
-                                padding: const EdgeInsets.only(top: 14),
-                                child: SoftCard(
-                                  key: ValueKey(_selected),
-                                  padding: const EdgeInsets.fromLTRB(
-                                    18,
-                                    16,
-                                    10,
-                                    18,
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: DayDetails(
-                                      day: _selected!,
-                                      onClose: () =>
-                                          setState(() => _selected = null),
-                                    ),
-                                  ),
-                                ),
-                              ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Center(
+                          child: Text(
+                            'Tap a day to see its mood, reflection and journal.',
+                            style: context.text.bodySmall,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 28),
                       Row(

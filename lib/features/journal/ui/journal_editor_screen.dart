@@ -25,6 +25,10 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
     text: widget.entry?.content ?? '',
   );
   final _tagInput = TextEditingController();
+  final _titleFocus = FocusNode();
+
+  /// Set when saving without a title; cleared as soon as one is typed.
+  bool _titleMissing = false;
 
   late Mood? _mood = widget.entry?.mood;
   late String _category =
@@ -52,10 +56,14 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
     _title.dispose();
     _content.dispose();
     _tagInput.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
-  void _onTextChanged() => setState(() => _dirty = true);
+  void _onTextChanged() => setState(() {
+    _dirty = true;
+    if (_titleMissing && _title.text.trim().isNotEmpty) _titleMissing = false;
+  });
 
   int get _words {
     final t = _content.text.trim();
@@ -137,6 +145,17 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
   }
 
   Future<void> _save() async {
+    if (_title.text.trim().isEmpty) {
+      Haptics.medium();
+      setState(() => _titleMissing = true);
+      _titleFocus.requestFocus();
+      AppSnack.show(
+        context,
+        'Please give your entry a title before saving.',
+        kind: SnackKind.error,
+      );
+      return;
+    }
     final content = _content.text.trim();
     if (content.isEmpty) {
       Haptics.medium();
@@ -262,6 +281,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
             ],
             TextField(
               controller: _title,
+              focusNode: _titleFocus,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
               style: text.headlineMedium,
@@ -271,9 +291,37 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                 isCollapsed: true,
                 hintText: 'Give it a title',
                 hintStyle: text.headlineMedium?.copyWith(
-                  color: p.textSecondary.withValues(alpha: 0.45),
+                  color: _titleMissing
+                      ? p.danger.withValues(alpha: 0.7)
+                      : p.textSecondary.withValues(alpha: 0.45),
                 ),
               ),
+            ),
+            AnimatedSize(
+              duration: AppMotion.fast,
+              curve: AppMotion.smooth,
+              alignment: Alignment.topLeft,
+              child: _titleMissing
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 16,
+                            color: p.danger,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'A title is required to save this entry.',
+                              style: text.bodySmall?.copyWith(color: p.danger),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity),
             ),
             const SizedBox(height: 14),
             Wrap(

@@ -31,12 +31,11 @@ class ProfileScreen extends StatelessWidget {
         bottom: false,
         child: Column(
           children: [
-            const TabHeader(title: 'You', subtitle: 'Your space, your pace'),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.screen,
-                  4,
+                  16,
                   AppSpacing.screen,
                   AppSpacing.navClearance + 12,
                 ),

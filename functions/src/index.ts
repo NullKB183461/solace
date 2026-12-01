@@ -8,6 +8,7 @@
  *   deleteMyData       delete content or the whole account's data
  *   updateMyMemory     correct / archive a memory
  *   deleteMyMemory     permanently delete a memory
+ *   syncMyAnalysis     catch up an overdue daily analysis (app open)
  * Triggers:
  *   onAlexReplyCreated   async memory extraction, rolling summary, title
  *   onUserProfileWritten keeps the daily-analysis schedule in sync
@@ -17,7 +18,7 @@
 export { sendAlexMessage } from "./alex/chat";
 export { onAlexReplyCreated } from "./alex/pipeline";
 export { getDailyQuote } from "./quotes/dailyQuote";
-export { runDailyAnalyses, onUserProfileWritten } from "./analysis/scheduler";
+export { runDailyAnalyses, onUserProfileWritten, syncMyAnalysis } from "./analysis/scheduler";
 export {
   deleteConversation,
   deleteMyData,

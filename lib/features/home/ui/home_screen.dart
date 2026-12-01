@@ -410,7 +410,10 @@ class _QuickAction extends StatelessWidget {
 class _RecentEntries extends StatelessWidget {
   const _RecentEntries({required this.entries});
 
+  /// Newest first (as kept by JournalCubit).
   final List<JournalEntry> entries;
+
+  static const _limit = 5;
 
   @override
   Widget build(BuildContext context) {
@@ -447,7 +450,7 @@ class _RecentEntries extends StatelessWidget {
             ),
           )
         else
-          for (final e in entries.take(3))
+          for (final e in entries.take(_limit))
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: EntryCard(entry: e),

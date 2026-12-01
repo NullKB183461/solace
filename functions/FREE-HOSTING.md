@@ -2,7 +2,8 @@
 
 Firebase stays on the free **Spark** plan, which still covers Auth and
 Firestore. The backend code in `src/` runs as a normal Express server on
-**Vercel** (free Hobby plan). **GitHub Actions** replaces Cloud Scheduler.
+**Vercel** (free Hobby plan). Vercel Cron, the app itself and (best effort)
+GitHub Actions replace Cloud Scheduler.
 
 | Cloud Functions piece | Replacement |
 |---|---|
@@ -10,7 +11,7 @@ Firestore. The backend code in `src/` runs as a normal Express server on
 | Secret Manager | Vercel environment variables |
 | `onAlexReplyCreated` trigger | The server runs memory extraction, the summary and the title itself after each reply (`waitUntil`) |
 | `onUserProfileWritten` trigger | Each user's analysis schedule is synced when they call the API |
-| `runDailyAnalyses` schedule | `/api/tick`, called hourly by `.github/workflows/analysis-tick.yml` |
+| `runDailyAnalyses` schedule | `/api/tick`, called daily by **Vercel Cron** (`vercel.json`) and hourly, best effort, by `.github/workflows/analysis-tick.yml`; plus the app calls `syncMyAnalysis` when it opens, which catches up an overdue analysis for that user |
 
 The Cloud Functions exports still work, so you can move to Blaze later
 with no code changes.
@@ -50,9 +51,27 @@ Deploy the Firestore rules and indexes once. This works on Spark:
 firebase deploy --only firestore
 ```
 
-## 3. Scheduler (GitHub Actions)
+## 3. Scheduler
 
-In the GitHub repo, open Settings → Secrets and variables → Actions and add:
+Daily analyses don't depend on any single scheduler. Any of these is enough,
+and they are safe to overlap (each day is analysed once):
+
+1. **Vercel Cron** (`crons` in `vercel.json`): calls `GET /api/tick` once a
+   day at 17:xx UTC (01:00-01:59 in UTC+8). Hobby allows one run per day and
+   fires somewhere within the hour. Vercel sends `CRON_SECRET` as the Bearer
+   token automatically. Nothing to set up beyond `CRON_SECRET`.
+2. **The app**: on sign-in, on resume, and when a past day's reflection is
+   missing, it calls `syncMyAnalysis`, which runs that user's overdue
+   analysis (and catches up to 7 missed days).
+3. **GitHub Actions** (hourly, best effort). GitHub's free scheduler can be
+   delayed or skip runs entirely (it ran once in its first ~30 hours here),
+   so it is only a backup. A run fails (red) if its secrets are missing.
+
+An analysis always covers the local day that ended before the user's due
+time, so a late run still analyses the right day.
+
+For the GitHub backup, open Settings → Secrets and variables → Actions in
+the repo and add:
 
 - `SOLACE_API_URL`: `https://<your-app>.vercel.app` (no trailing slash)
 - `CRON_SECRET`: the same value you set on Vercel
@@ -92,8 +111,8 @@ To trigger the analysis by hand:
   window resets. Hobby is for non-commercial use.
 - **Ticks**: each tick analyses users in batches of 5 and starts no new
   batch after 180 s. Anyone left over is handled by the next tick.
-- **GitHub Actions** cron runs hourly at minute 17 and can start late under
-  load. Each run bills at least a minute: hourly is ~720 of the ~2,000 free
+- **GitHub Actions** cron runs hourly at minute 17 but can start late or be
+  skipped entirely (best effort; see section 3). Each run bills at least a minute: hourly is ~720 of the ~2,000 free
   minutes/month on a private repo (every 15 min would exceed it). Public
   repos: minutes are free, but schedules turn off after 60 days of no
   repo activity. Alternative: a free cron-job.org job calling the same URL
