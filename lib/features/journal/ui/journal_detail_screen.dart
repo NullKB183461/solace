@@ -6,6 +6,7 @@ import '../../../core/core.dart';
 import '../../../data/data.dart';
 import '../../../shared/shared.dart';
 import '../cubit/journal_cubit.dart';
+import 'journal_actions.dart';
 import 'journal_editor_screen.dart';
 
 class JournalDetailScreen extends StatelessWidget {
@@ -21,26 +22,11 @@ class JournalDetailScreen extends StatelessWidget {
   }
 
   Future<void> _delete(BuildContext context, JournalEntry entry) async {
-    final ok = await confirmDialog(
-      context,
-      title: 'Delete this entry?',
-      message: 'You can undo right after, but it will be gone once the message disappears.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    );
+    final ok = await confirmDeleteEntry(context);
     if (!ok || !context.mounted) return;
-    final cubit = context.read<JournalCubit>();
-    final removed = await cubit.delete(entry.id);
-    if (!context.mounted) return;
-    AppSnack.show(
-      context,
-      'Entry deleted',
-      actionLabel: 'Undo',
-      onAction: () {
-        if (removed != null) cubit.restore(removed);
-      },
-    );
+    final deleting = deleteJournalEntry(context, entry);
     Navigator.of(context).pop();
+    await deleting;
   }
 
   @override

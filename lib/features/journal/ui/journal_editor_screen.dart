@@ -7,6 +7,7 @@ import '../../../core/core.dart';
 import '../../../data/data.dart';
 import '../../../shared/shared.dart';
 import '../cubit/journal_cubit.dart';
+import 'journal_actions.dart';
 import 'widgets/entry_details_sheet.dart';
 
 /// Where the editor's writing stands, shown under the screen title.
@@ -402,28 +403,15 @@ class _JournalEditorScreenState extends State<JournalEditorScreen>
   Future<void> _delete() async {
     final entry = widget.entry;
     if (entry == null) return;
-    final ok = await confirmDialog(
-      context,
-      title: 'Delete this entry?',
-      message: 'You can undo right after, but it will be gone once the message disappears.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    );
+    final ok = await confirmDeleteEntry(context);
     if (!ok || !mounted) return;
     _draftTimer?.cancel();
+    // The unsaved edits go with the entry (Undo brings back the saved one).
     _dirty = false;
-    final removed = await _cubit.delete(entry.id);
-    if (!mounted) return;
-    final cubit = _cubit;
-    AppSnack.show(
-      context,
-      'Entry deleted',
-      actionLabel: 'Undo',
-      onAction: () {
-        if (removed != null) cubit.restore(removed);
-      },
-    );
+    final deleting = deleteJournalEntry(context, entry);
+    // Back past the entry's own page, which no longer has anything to show.
     AppRouter.popToRoot(context);
+    await deleting;
   }
 
   // ---------------------------------------------------------------- build

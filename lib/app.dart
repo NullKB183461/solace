@@ -202,6 +202,8 @@ class _SessionSync extends StatelessWidget {
           quote.load();
           settings.loadForUser();
         } else {
+          // The next person to sign in starts on Home.
+          context.read<NavCubit>().goTo(NavCubit.home);
           settings.signedOut();
           journal.reset();
           mood.reset();

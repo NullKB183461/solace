@@ -20,11 +20,39 @@ class MoodState {
       );
 }
 
+/// A check-in that was being filled in when its sheet closed without
+/// saving. Temporary: kept in memory for the rest of the day only, never
+/// stored.
+class PendingCheckIn {
+  const PendingCheckIn({
+    required this.mood,
+    required this.emotions,
+    required this.note,
+    required this.startedAt,
+  });
+
+  final Mood? mood;
+  final List<String> emotions;
+  final String note;
+  final DateTime startedAt;
+}
+
 class MoodCubit extends Cubit<MoodState> {
   /// Loaded by the session listener in app.dart once a user is signed in.
   MoodCubit(this._repository) : super(const MoodState());
 
   final MoodRepository _repository;
+  PendingCheckIn? _pending;
+
+  /// Today's unfinished check-in, if the sheet was closed before saving.
+  PendingCheckIn? get pendingCheckIn {
+    final p = _pending;
+    if (p == null) return null;
+    return AppDates.isSameDay(p.startedAt, DateTime.now()) ? p : null;
+  }
+
+  /// Keeps (or with null, forgets) an unfinished check-in.
+  set pendingCheckIn(PendingCheckIn? value) => _pending = value;
 
   Future<void> load() async {
     emit(state.copyWith(status: LoadStatus.loading));
@@ -53,12 +81,15 @@ class MoodCubit extends Cubit<MoodState> {
             note: note,
           );
     final saved = await _repository.save(entry);
+    _pending = null;
     final list = state.entries.where((e) => e.id != saved.id).toList()
       ..add(saved);
     list.sort((a, b) => b.date.compareTo(a.date));
     emit(state.copyWith(entries: list));
   }
 
+  /// Removes right away and returns the check-in for undo. If the delete
+  /// fails, it is put back and the error rethrown.
   Future<MoodEntry?> delete(String id) async {
     final index = state.entries.indexWhere((e) => e.id == id);
     if (index == -1) return null;
@@ -66,7 +97,16 @@ class MoodCubit extends Cubit<MoodState> {
     emit(
       state.copyWith(entries: state.entries.where((e) => e.id != id).toList()),
     );
-    await _repository.delete(id);
+    try {
+      await _repository.delete(id);
+    } catch (_) {
+      if (!isClosed && !state.entries.any((e) => e.id == id)) {
+        final list = [...state.entries, removed]
+          ..sort((a, b) => b.date.compareTo(a.date));
+        emit(state.copyWith(entries: list));
+      }
+      rethrow;
+    }
     return removed;
   }
 
@@ -84,5 +124,8 @@ class MoodCubit extends Cubit<MoodState> {
   }
 
   /// Forgets the previous user's check-ins (sign-out / data deletion).
-  void reset() => emit(const MoodState());
+  void reset() {
+    _pending = null;
+    emit(const MoodState());
+  }
 }

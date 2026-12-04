@@ -7,6 +7,7 @@ import '../../../data/data.dart';
 import '../../../shared/shared.dart';
 import '../../settings/cubit/settings_cubit.dart';
 import '../cubit/journal_cubit.dart';
+import 'journal_actions.dart';
 import 'journal_editor_screen.dart';
 import 'widgets/entry_card.dart';
 import 'widgets/filter_sheet.dart';
@@ -31,16 +32,14 @@ class _JournalListScreenState extends State<JournalListScreen> {
     super.dispose();
   }
 
-  Future<void> _delete(JournalEntry entry) async {
-    final cubit = context.read<JournalCubit>();
-    final removed = await cubit.delete(entry.id);
-    if (!mounted || removed == null) return;
-    AppSnack.show(
-      context,
-      'Entry deleted',
-      actionLabel: 'Undo',
-      onAction: () => cubit.restore(removed),
-    );
+  /// How often each entry was swiped away. Part of its row's key, so if a
+  /// delete fails (or is undone) the entry returns as a fresh row instead
+  /// of the one that was dismissed.
+  final Map<String, int> _swipes = {};
+
+  Future<void> _delete(JournalEntry entry) {
+    setState(() => _swipes.update(entry.id, (n) => n + 1, ifAbsent: () => 1));
+    return deleteJournalEntry(context, entry);
   }
 
   @override
@@ -92,7 +91,9 @@ class _JournalListScreenState extends State<JournalListScreen> {
                   const _CategoryStrip(),
                   const _ActiveFilters(),
                   const SizedBox(height: 4),
-                  Expanded(child: _Body(onDelete: _delete)),
+                  Expanded(
+                    child: _Body(swipes: _swipes, onDelete: _delete),
+                  ),
                 ],
               ),
               Positioned(
@@ -412,8 +413,9 @@ class _RemovableChip extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.onDelete});
+  const _Body({required this.swipes, required this.onDelete});
 
+  final Map<String, int> swipes;
   final ValueChanged<JournalEntry> onDelete;
 
   @override
@@ -547,7 +549,7 @@ class _Body extends StatelessWidget {
             final card = Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Dismissible(
-                key: ValueKey(entry.id),
+                key: ValueKey((entry.id, swipes[entry.id] ?? 0)),
                 direction: DismissDirection.endToStart,
                 onDismissed: (_) => onDelete(entry),
                 background: Container(

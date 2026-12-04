@@ -78,10 +78,7 @@ class _EntryDetailsSheetState extends State<_EntryDetailsSheet> {
         .replaceAll(RegExp(r'\s+'), '-');
     _tagInput.clear();
     if (tag.isEmpty || _tags.contains(tag)) return;
-    if (_tags.length >= _maxTags) {
-      AppSnack.show(context, 'Up to $_maxTags tags per entry.');
-      return;
-    }
+    if (_tags.length >= _maxTags) return;
     setState(() => _tags.add(tag));
     widget.onTags(List<String>.of(_tags));
   }
@@ -165,7 +162,10 @@ class _EntryDetailsSheetState extends State<_EntryDetailsSheet> {
           const SizedBox(height: 22),
           AppTextField(
             label: 'Tags',
-            hint: 'Type a tag, then press enter',
+            enabled: _tags.length < _maxTags,
+            hint: _tags.length < _maxTags
+                ? 'Type a tag, then press enter'
+                : 'Up to $_maxTags tags. Remove one to add another.',
             controller: _tagInput,
             prefixIcon: Icons.tag_rounded,
             textInputAction: TextInputAction.done,

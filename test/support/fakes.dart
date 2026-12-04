@@ -12,6 +12,9 @@ class FakeJournalRepository implements JournalRepository {
   /// What save reports: true = server confirmed, false = queued offline.
   bool synced = true;
 
+  /// Deletes throw (e.g. permission denied).
+  bool failDeletes = false;
+
   @override
   Future<List<JournalEntry>> getEntries() async => List.of(saved);
 
@@ -25,7 +28,10 @@ class FakeJournalRepository implements JournalRepository {
   }
 
   @override
-  Future<void> delete(String id) async => saved.removeWhere((e) => e.id == id);
+  Future<void> delete(String id) async {
+    if (failDeletes) throw StateError('delete failed');
+    saved.removeWhere((e) => e.id == id);
+  }
 
   @override
   Future<void> clear() async => saved.clear();
@@ -60,6 +66,7 @@ ThemeData testTheme([SolacePalette palette = SolacePalette.light]) =>
 class FakeMoodRepository implements MoodRepository {
   final List<MoodEntry> saved = [];
   bool failSaves = false;
+  bool failDeletes = false;
 
   @override
   Future<List<MoodEntry>> getEntries() async => List.of(saved);
@@ -74,7 +81,10 @@ class FakeMoodRepository implements MoodRepository {
   }
 
   @override
-  Future<void> delete(String id) async => saved.removeWhere((e) => e.id == id);
+  Future<void> delete(String id) async {
+    if (failDeletes) throw StateError('delete failed');
+    saved.removeWhere((e) => e.id == id);
+  }
 
   @override
   Future<void> clear() async => saved.clear();
@@ -86,4 +96,16 @@ class FakeSettingsRepository implements SettingsRepository {
 
   @override
   Future<void> save(Map<String, Object?> values) async {}
+}
+
+/// No daily reflections, and nothing to catch up.
+class FakeInsightRepository implements InsightRepository {
+  @override
+  Future<Map<String, DailyInsight>> getRange(
+    String startKey,
+    String endKey,
+  ) async => {};
+
+  @override
+  Future<bool> requestCatchUp() async => false;
 }

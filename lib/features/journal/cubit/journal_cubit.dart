@@ -231,7 +231,9 @@ class JournalCubit extends Cubit<JournalState> {
     return synced;
   }
 
-  /// Removes right away (optimistic) and returns the entry so the UI can offer undo.
+  /// Removes right away (optimistic) and returns the entry so the UI can
+  /// offer undo. If the delete fails, the entry is put back and the error
+  /// is rethrown so the UI can say so.
   Future<JournalEntry?> delete(String id) async {
     final index = state.entries.indexWhere((e) => e.id == id);
     if (index == -1) return null;
@@ -239,7 +241,16 @@ class JournalCubit extends Cubit<JournalState> {
     emit(
       state.copyWith(entries: state.entries.where((e) => e.id != id).toList()),
     );
-    await _repository.delete(id);
+    try {
+      await _repository.delete(id);
+    } catch (_) {
+      if (!isClosed && !state.entries.any((e) => e.id == id)) {
+        final list = [...state.entries, removed]
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        emit(state.copyWith(entries: list));
+      }
+      rethrow;
+    }
     await discardDraft(id);
     return removed;
   }

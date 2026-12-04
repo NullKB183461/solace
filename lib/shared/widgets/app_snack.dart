@@ -5,6 +5,13 @@ import '../../core/core.dart';
 enum SnackKind { info, success, error }
 
 /// Friendly floating feedback messages.
+///
+/// Conventions used across the app:
+/// * success: short confirmation ("Entry saved").
+/// * error: what went wrong in plain words, with **Retry** when the action
+///   can simply be tried again; the person's input is always kept.
+/// * delete: "… deleted" with **Undo** (see [showUndo]).
+/// Messages with an action stay longer so there is time to reach it.
 class AppSnack {
   static void show(
     BuildContext context,
@@ -31,7 +38,7 @@ class AppSnack {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
-        duration: const Duration(seconds: 3),
+        duration: Duration(seconds: actionLabel == null ? 3 : 6),
         content: Row(
           children: [
             Icon(icon, size: 20, color: iconColor),
@@ -55,5 +62,32 @@ class AppSnack {
               ),
       ),
     );
+  }
+
+  /// "[message]" with Undo. If undoing fails, says so and offers Retry.
+  /// Safe to use from a screen that closes right after (the message is
+  /// shown app-wide).
+  static void showUndo(
+    BuildContext context,
+    String message, {
+    required Future<void> Function() undo,
+  }) {
+    final host = Navigator.of(context).context;
+    Future<void> attempt() async {
+      try {
+        await undo();
+      } catch (_) {
+        if (!host.mounted) return;
+        show(
+          host,
+          "Couldn't bring it back. Please try again.",
+          kind: SnackKind.error,
+          actionLabel: 'Retry',
+          onAction: attempt,
+        );
+      }
+    }
+
+    show(context, message, actionLabel: 'Undo', onAction: attempt);
   }
 }
