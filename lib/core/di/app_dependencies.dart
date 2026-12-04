@@ -17,6 +17,7 @@ class AppDependencies {
   const AppDependencies({
     required this.auth,
     required this.journal,
+    required this.journalDrafts,
     required this.mood,
     required this.chat,
     required this.ai,
@@ -29,6 +30,9 @@ class AppDependencies {
 
   final AuthRepository auth;
   final JournalRepository journal;
+
+  /// Unsaved journal writing, kept on this device per user.
+  final JournalDraftStore journalDrafts;
   final MoodRepository mood;
   final ChatRepository chat;
   final AiChatService ai;
@@ -58,6 +62,7 @@ class AppDependencies {
     return AppDependencies(
       auth: FirebaseAuthRepository(session, functions),
       journal: FirestoreJournalRepository(session),
+      journalDrafts: JournalDraftStore(userId: () => auth.currentUser?.uid),
       mood: FirestoreMoodRepository(session),
       chat: FirestoreChatRepository(session, functions),
       ai: CloudAlexService(functions),

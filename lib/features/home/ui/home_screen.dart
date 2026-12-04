@@ -10,7 +10,9 @@ import '../../journal/cubit/journal_cubit.dart';
 import '../../journal/ui/journal_editor_screen.dart';
 import '../../journal/ui/widgets/entry_card.dart';
 import '../../mood_tracking/cubit/mood_cubit.dart';
+import '../../mood_tracking/ui/widgets/check_in_sheet.dart';
 import '../../shell/nav_cubit.dart';
+import '../../shell/widgets/floating_alex_button.dart';
 import '../cubit/quote_cubit.dart';
 import 'widgets/daily_progress_card.dart';
 import 'widgets/home_skeleton.dart';
@@ -61,8 +63,6 @@ class HomeScreen extends StatelessWidget {
           _enter(MoodSummaryCard(mood: mood), 3),
           const SizedBox(height: 24),
           _enter(_RecentEntries(entries: journal.entries), 4),
-          const SizedBox(height: 16),
-          _enter(const _CompanionCard(), 5),
         ],
       );
     }
@@ -81,7 +81,10 @@ class HomeScreen extends StatelessWidget {
               AppSpacing.screen,
               14,
               AppSpacing.screen,
-              AppSpacing.navClearance + 12,
+              // Room for the floating Alex companion above the nav bar.
+              AppSpacing.navClearance +
+                  12 +
+                  FloatingAlexButton.contentClearance,
             ),
             children: [
               _Header(user: user),
@@ -349,7 +352,7 @@ class _QuickActions extends StatelessWidget {
           child: _QuickAction(
             icon: Icons.mood_rounded,
             label: 'Log mood',
-            onTap: () => nav.goTo(NavCubit.mood),
+            onTap: () => showCheckInSheet(context),
           ),
         ),
         const SizedBox(width: 10),
@@ -456,56 +459,6 @@ class _RecentEntries extends StatelessWidget {
               child: EntryCard(entry: e),
             ),
       ],
-    );
-  }
-}
-
-class _CompanionCard extends StatelessWidget {
-  const _CompanionCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final text = context.text;
-    return SoftCard(
-      onTap: () => context.read<NavCubit>().goTo(NavCubit.companion),
-      padding: const EdgeInsets.fromLTRB(20, 18, 12, 18),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          p.plum.withValues(alpha: p.isDark ? 0.35 : 0.14),
-          p.accent.withValues(alpha: 0.32),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Need someone to talk to?', style: text.headlineSmall),
-                const SizedBox(height: 4),
-                Text(
-                  'Alex, your AI companion, is here to listen.',
-                  style: text.bodySmall,
-                ),
-                const SizedBox(height: 14),
-                AppButton(
-                  label: 'Talk to Alex',
-                  icon: Icons.chat_bubble_rounded,
-                  compact: true,
-                  expand: false,
-                  variant: AppButtonVariant.soft,
-                  onPressed: () =>
-                      context.read<NavCubit>().goTo(NavCubit.companion),
-                ),
-              ],
-            ),
-          ),
-          const SoftIllustration(kind: IllustrationKind.chat, size: 104),
-        ],
-      ),
     );
   }
 }

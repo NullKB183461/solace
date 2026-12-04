@@ -29,8 +29,8 @@ class FirestoreJournalRepository implements JournalRepository {
   }
 
   @override
-  Future<JournalEntry> save(JournalEntry entry) async {
-    await FirebaseSession.commit(
+  Future<bool> save(JournalEntry entry) {
+    return FirebaseSession.commit(
       _col.doc(entry.id).set({
         'title': entry.title,
         'content': entry.content,
@@ -41,7 +41,6 @@ class FirestoreJournalRepository implements JournalRepository {
         'updatedAt': Timestamp.fromDate(entry.updatedAt),
       }),
     );
-    return entry;
   }
 
   @override
@@ -128,8 +127,7 @@ class FirestoreMoodRepository implements MoodRepository {
       mood: mood,
       date: readDate(data['date']) ?? DateTime.now(),
       emotions:
-          (data['emotions'] as List?)?.whereType<String>().toList() ??
-          const [],
+          (data['emotions'] as List?)?.whereType<String>().toList() ?? const [],
       note: (data['note'] as String?) ?? '',
     );
   }

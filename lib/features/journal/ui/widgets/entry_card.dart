@@ -49,7 +49,7 @@ class EntryCard extends StatelessWidget {
               ),
               if (entry.mood != null) ...[
                 const SizedBox(width: 12),
-                MoodFace(mood: entry.mood!, size: 38),
+                MoodFace(mood: entry.mood!, size: 38, announce: true),
               ],
             ],
           ),

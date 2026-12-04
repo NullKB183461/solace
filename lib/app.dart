@@ -35,7 +35,12 @@ class SolaceApp extends StatelessWidget {
           BlocProvider(create: (_) => SettingsCubit(dependencies.settings)),
           BlocProvider(create: (_) => NavCubit()),
           BlocProvider(create: (_) => AuthCubit(dependencies.auth)),
-          BlocProvider(create: (_) => JournalCubit(dependencies.journal)),
+          BlocProvider(
+            create: (_) => JournalCubit(
+              dependencies.journal,
+              drafts: dependencies.journalDrafts,
+            ),
+          ),
           BlocProvider(create: (_) => MoodCubit(dependencies.mood)),
           BlocProvider(create: (_) => QuoteCubit(dependencies.quotes)),
           BlocProvider(create: (_) => InsightCubit(dependencies.insights)),

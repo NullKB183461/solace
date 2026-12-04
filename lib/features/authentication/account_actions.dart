@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/core.dart';
 import '../../shared/shared.dart';
+import '../journal/cubit/journal_cubit.dart';
 import '../shell/nav_cubit.dart';
 import 'cubit/auth_cubit.dart';
 
@@ -36,7 +37,14 @@ class AccountActions {
     if (!ok || !context.mounted) return;
     final nav = context.read<NavCubit>();
     final auth = context.read<AuthCubit>();
+    final journal = context.read<JournalCubit>();
+    // Captured now: once the account is gone nobody is signed in.
+    final draftsOwner = journal.draftUserId;
     final error = await auth.deleteAccount();
+    if (error == null) {
+      // Remove unsaved journal drafts kept on this device.
+      await journal.discardAllDrafts(userId: draftsOwner);
+    }
     if (!context.mounted) return;
     if (error != null) {
       AppSnack.show(context, error, kind: SnackKind.error);

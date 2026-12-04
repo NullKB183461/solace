@@ -117,6 +117,7 @@ class _MainShellState extends State<MainShell>
                     duration: AppMotion.medium,
                     curve: AppMotion.smooth,
                     child: FloatingAlexButton(
+                      active: showAlex,
                       bottomReserved:
                           MediaQuery.of(context).padding.bottom +
                           MainShell.navBarReserve,

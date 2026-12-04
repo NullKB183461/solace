@@ -6,13 +6,32 @@ import '../../../../data/data.dart';
 import '../../../../shared/shared.dart';
 import '../../cubit/mood_cubit.dart';
 
-/// Today's check-in (mood, feelings, note). Opens from the calendar's day
-/// details for today; pre-filled when a check-in already exists.
-Future<void> showCheckInSheet(BuildContext context) =>
-    showSoftSheet<void>(context, builder: (_) => const _CheckInSheet());
+/// Today's check-in (mood, then optional feelings and note). Pre-filled
+/// when a check-in already exists; [mood] preselects a face (for example
+/// after a one-tap check-in, to add details).
+Future<void> showCheckInSheet(BuildContext context, {Mood? mood}) =>
+    showSoftSheet<void>(context, builder: (_) => _CheckInSheet(mood: mood));
+
+/// Feeling groups ordered so the ones most likely to fit [mood] come first.
+List<MapEntry<String, List<String>>> emotionGroupsFor(Mood? mood) {
+  final groups = AppContent.emotionCategories.entries.toList();
+  final order = switch (mood) {
+    Mood.joyful || Mood.calm => ['Uplifting', 'Steady', 'Heavy'],
+    Mood.okay || null => ['Steady', 'Uplifting', 'Heavy'],
+    Mood.low || Mood.stressed => ['Heavy', 'Steady', 'Uplifting'],
+  };
+  int rank(String key) {
+    final i = order.indexOf(key);
+    return i == -1 ? order.length : i;
+  }
+
+  return groups..sort((a, b) => rank(a.key).compareTo(rank(b.key)));
+}
 
 class _CheckInSheet extends StatefulWidget {
-  const _CheckInSheet();
+  const _CheckInSheet({this.mood});
+
+  final Mood? mood;
 
   @override
   State<_CheckInSheet> createState() => _CheckInSheetState();
@@ -33,6 +52,7 @@ class _CheckInSheetState extends State<_CheckInSheet> {
       _emotions.addAll(today.emotions);
       _note.text = today.note;
     }
+    _mood = widget.mood ?? _mood;
   }
 
   @override
@@ -101,7 +121,7 @@ class _CheckInSheetState extends State<_CheckInSheet> {
           Text(
             hasToday
                 ? 'You can update it any time today.'
-                : 'Tap the face that fits best.',
+                : 'Tap the face that fits best. Everything else is optional.',
             style: text.bodyMedium?.copyWith(color: p.textSecondary),
           ),
           const SizedBox(height: 22),
@@ -119,9 +139,11 @@ class _CheckInSheetState extends State<_CheckInSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 26),
-                      Text('What is behind it?', style: text.labelMedium),
-                      for (final group
-                          in AppContent.emotionCategories.entries) ...[
+                      Text(
+                        "What's behind it? (optional)",
+                        style: text.labelMedium,
+                      ),
+                      for (final group in emotionGroupsFor(_mood)) ...[
                         const SizedBox(height: 14),
                         Text(
                           group.key.toUpperCase(),
@@ -133,12 +155,21 @@ class _CheckInSheetState extends State<_CheckInSheet> {
                           runSpacing: 8,
                           children: [
                             for (final e in group.value)
-                              TagChip(
-                                label: e,
+                              Semantics(
+                                button: true,
                                 selected: _emotions.contains(e),
+                                label: e,
+                                excludeSemantics: true,
                                 onTap: () => setState(() {
                                   if (!_emotions.remove(e)) _emotions.add(e);
                                 }),
+                                child: TagChip(
+                                  label: e,
+                                  selected: _emotions.contains(e),
+                                  onTap: () => setState(() {
+                                    if (!_emotions.remove(e)) _emotions.add(e);
+                                  }),
+                                ),
                               ),
                           ],
                         ),

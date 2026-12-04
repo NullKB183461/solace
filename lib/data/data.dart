@@ -3,6 +3,8 @@ export 'models/app_user.dart';
 export 'models/chat_message.dart';
 export 'models/daily_insight.dart';
 export 'models/daily_quote.dart';
+export 'local/journal_draft_store.dart';
+export 'models/journal_draft.dart';
 export 'models/journal_entry.dart';
 export 'models/mood.dart';
 export 'models/mood_entry.dart';

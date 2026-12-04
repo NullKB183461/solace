@@ -79,6 +79,8 @@ class PrivacyScreen extends StatelessWidget {
       }
       return;
     }
+    // Unsaved journal drafts on this device go too.
+    await journal.discardAllDrafts();
     journal.reset();
     mood.reset();
     quote.reset();

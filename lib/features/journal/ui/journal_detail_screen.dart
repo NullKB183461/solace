@@ -49,7 +49,20 @@ class JournalDetailScreen extends StatelessWidget {
       builder: (context, state) {
         final entry = _find(state);
         if (entry == null) {
-          return const ScreenScaffold(title: 'Entry', child: SizedBox.shrink());
+          // Deleted (here or on another device), or not loaded yet.
+          return ScreenScaffold(
+            title: 'Entry',
+            child: state.status == LoadStatus.loading
+                ? const Center(child: CircularProgressIndicator())
+                : EmptyState(
+                    kind: IllustrationKind.notebook,
+                    title: 'This entry is no longer here',
+                    message: 'It may have been deleted. Your other entries are safe.',
+                    actionLabel: 'Back to journal',
+                    actionIcon: Icons.arrow_back_rounded,
+                    onAction: () => Navigator.of(context).maybePop(),
+                  ),
+          );
         }
         final p = context.palette;
         final text = context.text;
@@ -76,109 +89,124 @@ class JournalDetailScreen extends StatelessWidget {
               AppSpacing.screen,
               32 + MediaQuery.of(context).padding.bottom,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(entry.displayTitle, style: text.headlineLarge),
-                const SizedBox(height: 10),
-                Row(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.schedule_rounded,
-                      size: 16,
-                      color: p.textSecondary,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        '${AppDates.fullDate(entry.createdAt)} · ${AppDates.time(entry.createdAt)}',
-                        style: text.bodyMedium?.copyWith(
+                    Text(entry.displayTitle, style: text.headlineLarge),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 16,
                           color: p.textSecondary,
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (entry.mood != null)
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
-                        decoration: BoxDecoration(
-                          color: moodColor(entry.mood!).withValues(alpha: 0.28),
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          border: Border.all(color: p.border),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            MoodFace(mood: entry.mood!, size: 30),
-                            const SizedBox(width: 8),
-                            Text(entry.mood!.label, style: text.labelMedium),
-                          ],
-                        ),
-                      ),
-                    TagChip(label: entry.category, selected: true),
-                    for (final t in entry.tags) TagChip(label: '#$t'),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                SoftCard(
-                  padding: const EdgeInsets.all(20),
-                  child: SelectableText(entry.content, style: text.bodyLarge),
-                ),
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
-                    '${entry.wordCount} words${entry.updatedAt.isAfter(entry.createdAt.add(const Duration(minutes: 1))) ? ' · edited ${AppDates.shortDate(entry.updatedAt)}' : ''}',
-                    style: text.bodySmall,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppButton(
-                        label: 'Copy text',
-                        icon: Icons.copy_rounded,
-                        variant: AppButtonVariant.soft,
-                        compact: true,
-                        onPressed: () async {
-                          await Clipboard.setData(
-                            ClipboardData(
-                              text: '${entry.displayTitle}\n\n${entry.content}',
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            '${AppDates.fullDate(entry.createdAt)} · ${AppDates.time(entry.createdAt)}',
+                            style: text.bodyMedium?.copyWith(
+                              color: p.textSecondary,
                             ),
-                          );
-                          if (context.mounted) {
-                            AppSnack.show(
-                              context,
-                              'Copied to clipboard',
-                              kind: SnackKind.success,
-                            );
-                          }
-                        },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (entry.mood != null)
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+                            decoration: BoxDecoration(
+                              color: moodColor(entry.mood!)
+                                  .withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.pill,
+                              ),
+                              border: Border.all(color: p.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                MoodFace(mood: entry.mood!, size: 30),
+                                const SizedBox(width: 8),
+                                Text(
+                                  entry.mood!.label,
+                                  style: text.labelMedium,
+                                ),
+                              ],
+                            ),
+                          ),
+                        TagChip(label: entry.category, selected: true),
+                        for (final t in entry.tags) TagChip(label: '#$t'),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    SoftCard(
+                      padding: const EdgeInsets.all(20),
+                      child: SelectableText(
+                        entry.content,
+                        style: text.bodyLarge,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: AppButton(
-                        label: 'Edit',
-                        icon: Icons.edit_rounded,
-                        compact: true,
-                        onPressed: () => AppRouter.push(
-                          context,
-                          JournalEditorScreen(entry: entry),
-                        ),
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        '${entry.wordCount} words${entry.updatedAt.isAfter(entry.createdAt.add(const Duration(minutes: 1))) ? ' · edited ${AppDates.shortDate(entry.updatedAt)}' : ''}',
+                        style: text.bodySmall,
                       ),
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AppButton(
+                            label: 'Copy text',
+                            icon: Icons.copy_rounded,
+                            variant: AppButtonVariant.soft,
+                            compact: true,
+                            onPressed: () async {
+                              await Clipboard.setData(
+                                ClipboardData(
+                                  text:
+                                      '${entry.displayTitle}\n\n${entry.content}',
+                                ),
+                              );
+                              if (context.mounted) {
+                                AppSnack.show(
+                                  context,
+                                  'Copied to clipboard',
+                                  kind: SnackKind.success,
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: AppButton(
+                            label: 'Edit',
+                            icon: Icons.edit_rounded,
+                            compact: true,
+                            onPressed: () => AppRouter.push(
+                              context,
+                              JournalEditorScreen(entry: entry),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         );
