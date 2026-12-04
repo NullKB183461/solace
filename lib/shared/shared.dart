@@ -2,6 +2,7 @@ export 'components/confirm_dialog.dart';
 export 'components/empty_state.dart';
 export 'components/mood_face.dart';
 export 'components/mood_selector.dart';
+export 'components/password_confirm_dialog.dart';
 export 'components/section_header.dart';
 export 'components/shimmer.dart';
 export 'illustrations/shapes.dart';

@@ -101,9 +101,14 @@ export interface MemoryPatch {
   confidence?: number;
   sourceConversationId?: string | null;
   sourceMessageId?: string | null;
+  /** Drop earlier wordings (a user correction replaces them). */
+  clearHistory?: boolean;
 }
 
-/** Updates in place, keeping the previous wording in a short history. */
+/**
+ * Updates in place, keeping the previous wording in a short history,
+ * unless [MemoryPatch.clearHistory] is set.
+ */
 export async function updateMemory(
   uid: string,
   current: StoredMemory,
@@ -113,7 +118,9 @@ export async function updateMemory(
   const content = (patch.content ?? current.content).trim();
   const context = (patch.context ?? current.context).trim();
   const changedText = content !== current.content;
-  const history = changedText
+  const history = patch.clearHistory
+    ? []
+    : changedText
     ? [{ content: current.content, changedAt: now }, ...(current.history ?? [])].slice(0, 5)
     : current.history ?? [];
 

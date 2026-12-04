@@ -15,6 +15,7 @@ import { asRecord, optionalId, requireUid } from "../lib/auth";
 import { complete, LlmError } from "../lib/groq";
 import { clip, hasCrisisSignal, stripMarkdown, titleFrom } from "../lib/text";
 import { clampOffset } from "../lib/time";
+import { consumeAlexQuota } from "../lib/rateLimit";
 import { GROQ_ALEX_API_KEY, limits, models, REGION, secretValue } from "../config";
 import { defaultRetriever } from "../memory/retrieval";
 import { touchMemories } from "../memory/store";
@@ -32,7 +33,7 @@ export interface SendResult {
   title: string;
   mode: AlexMode;
   userMessage: { id: string; content: string; createdAt: string; index: number };
-  assistantMessage: { id: string; content: string; createdAt: string; index: number };
+  assistantMessage: { id: string; content: string; createdAt: string; index: number; crisis: boolean };
 }
 
 function parseMode(value: unknown): AlexMode {
@@ -110,6 +111,11 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
       }
     }
 
+    // --- per-user limit (after the retry check: a retry of a message that
+    // was already answered costs nothing)
+    const crisis = hasCrisisSignal(text);
+    await consumeAlexQuota(uid, crisis);
+
     // --- short-term context
     const recent = isNew ? [] : await loadRecentMessages(uid, conversationId);
     const recentText = recent.slice(-6).map((m) => m.content).join(" ");
@@ -126,7 +132,6 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
       }),
     ]);
 
-    const crisis = hasCrisisSignal(text);
     const system = buildSystemPrompt(
       requestedMode,
       {
@@ -230,6 +235,7 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
           content: reply,
           createdAt: replyAt.toDate().toISOString(),
           index: count + 1,
+          crisis,
         },
       };
     });
@@ -271,5 +277,6 @@ function serialize(doc: FirebaseFirestore.DocumentSnapshot) {
     content: String(d.content ?? ""),
     createdAt: createdAt.toISOString(),
     index: Number(d.index ?? 0),
+    crisis: Boolean(d.meta?.crisis),
   };
 }

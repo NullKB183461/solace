@@ -98,14 +98,113 @@ class FakeSettingsRepository implements SettingsRepository {
   Future<void> save(Map<String, Object?> values) async {}
 }
 
-/// No daily reflections, and nothing to catch up.
+/// Daily reflections from [insights] (none by default); nothing to catch up.
 class FakeInsightRepository implements InsightRepository {
+  FakeInsightRepository([this.insights = const []]);
+
+  final List<DailyInsight> insights;
+
   @override
   Future<Map<String, DailyInsight>> getRange(
     String startKey,
     String endKey,
-  ) async => {};
+  ) async => {
+    for (final i in insights)
+      if (i.dateKey.compareTo(startKey) >= 0 &&
+          i.dateKey.compareTo(endKey) <= 0)
+        i.dateKey: i,
+  };
 
   @override
   Future<bool> requestCatchUp() async => false;
+}
+
+AlexMemory memory(
+  String id,
+  String content, {
+  bool inferred = false,
+  bool active = true,
+}) => AlexMemory(
+  id: id,
+  content: content,
+  category: 'goal',
+  inferred: inferred,
+  active: active,
+  createdAt: DateTime(2026, 11, 20, 9),
+  updatedAt: DateTime(2026, 11, 20, 9),
+);
+
+/// Memories as the backend would hold them.
+class FakeMemoryRepository implements MemoryRepository {
+  FakeMemoryRepository(List<AlexMemory> memories) : stored = [...memories];
+
+  final List<AlexMemory> stored;
+
+  /// Loads come from this phone's saved copy.
+  bool offline = false;
+
+  /// The saved copy still has memories deleted on the server.
+  List<AlexMemory> staleCopy = const [];
+
+  /// Changes fail with this message.
+  String? failWith;
+
+  @override
+  Future<MemoryLoad> load() async =>
+      MemoryLoad([...stored, ...staleCopy], offline: offline);
+
+  @override
+  Future<void> correct(String id, String content) async {
+    if (failWith != null) throw MemoryException(failWith!);
+    final i = stored.indexWhere((m) => m.id == id);
+    stored[i] = stored[i].copyWith(content: content, inferred: false);
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    if (failWith != null) throw MemoryException(failWith!);
+    stored.removeWhere((m) => m.id == id);
+  }
+}
+
+/// No saved conversations; messages exist only in the cubit.
+class FakeChatRepository implements ChatRepository {
+  var _n = 0;
+
+  @override
+  Stream<List<ChatSession>> watchSessions({int limit = 60}) =>
+      Stream.value(const []);
+
+  @override
+  Future<MessagePage> getMessages(
+    String conversationId, {
+    int? beforeIndex,
+    int limit = 30,
+  }) async => const MessagePage(messages: [], hasMore: false);
+
+  @override
+  Future<void> setMode(String conversationId, AlexMode mode) async {}
+
+  @override
+  Future<void> rename(String conversationId, String title) async {}
+
+  @override
+  Future<void> deleteSession(String conversationId) async {}
+
+  @override
+  String newConversationId() => 'conv${_n++}';
+}
+
+/// Alex, offline: every message fails to send.
+class OfflineAlex implements AiChatService {
+  @override
+  Future<AlexReply> send({
+    required String conversationId,
+    required String clientMessageId,
+    required String text,
+    required AlexMode mode,
+  }) async => throw const AiServiceException(
+    "Couldn't reach Alex. Check your connection and try again.",
+    offline: true,
+  );
 }

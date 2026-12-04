@@ -71,8 +71,9 @@ export async function complete(opts: CompletionOptions): Promise<string> {
 
       if (!res.ok) {
         const retryable = res.status === 429 || res.status >= 500;
-        // Body may echo request details; log only a short, key-free snippet.
-        const snippet = (await res.text()).slice(0, 200);
+        // The body can echo the request or the model's partial output
+        // (e.g. json_validate_failed), so log only the provider's error code.
+        const code = await providerErrorCode(res);
         lastError = new LlmError(
           `LLM request failed (${res.status})`,
           res.status,
@@ -82,7 +83,7 @@ export async function complete(opts: CompletionOptions): Promise<string> {
           purpose: opts.purpose,
           status: res.status,
           attempt,
-          snippet,
+          code,
         });
         if (!retryable || attempt === maxRetries) throw lastError;
         const retryAfter = Number(res.headers.get("retry-after"));
@@ -134,6 +135,22 @@ function backoff(attempt: number): number {
   return Math.min(1000 * 2 ** attempt, 12000) + Math.floor(Math.random() * 400);
 }
 
+/** The error code from an OpenAI-style error body, without any other text. */
+export function errorCodeFrom(body: unknown): string | null {
+  const error = (body as { error?: { code?: unknown; type?: unknown } } | null)
+    ?.error;
+  const code = error?.code ?? error?.type;
+  return typeof code === "string" && /^[\w.-]{1,60}$/.test(code) ? code : null;
+}
+
+async function providerErrorCode(res: Response): Promise<string | null> {
+  try {
+    return errorCodeFrom(await res.json());
+  } catch {
+    return null;
+  }
+}
+
 /** Extracts the first JSON object from a reply (tolerates code fences). */
 export function extractJson(text: string): unknown {
   const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
@@ -167,7 +184,15 @@ export async function completeJson<T>(
       .slice(0, 8)
       .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
       .join("; ");
-    logger.warn("llm_json_invalid", { purpose: opts.purpose, attempt, issues });
+    // Issue messages can quote the received value; log paths and codes only.
+    logger.warn("llm_json_invalid", {
+      purpose: opts.purpose,
+      attempt,
+      issues: result.error.issues
+        .slice(0, 8)
+        .map((i) => `${i.path.join(".") || "(root)"}:${i.code}`)
+        .join("; "),
+    });
     messages = [
       ...opts.messages,
       { role: "assistant", content: raw.slice(0, 6000) },

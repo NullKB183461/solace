@@ -91,6 +91,7 @@ class FirestoreChatRepository implements ChatRepository {
       isUser: data['role'] == 'user',
       sentAt: readDate(data['createdAt']) ?? DateTime.now(),
       index: (data['index'] as num?)?.toInt() ?? 0,
+      crisis: (data['meta'] as Map?)?['crisis'] == true,
     );
   }
 }
@@ -147,6 +148,7 @@ class CloudAlexService implements AiChatService {
       isUser: isUser,
       sentAt: readDate(m['createdAt']) ?? DateTime.now(),
       index: (m['index'] as num?)?.toInt() ?? 0,
+      crisis: m['crisis'] == true,
     );
   }
 
@@ -186,8 +188,116 @@ class FirestoreSettingsRepository implements SettingsRepository {
 }
 
 class CloudAccountDataService implements AccountDataService {
-  CloudAccountDataService(this._functions);
+  CloudAccountDataService(this._functions, this._session);
   final FirebaseFunctions _functions;
+  final FirebaseSession _session;
+
+  static const _server = GetOptions(source: Source.server);
+
+  @override
+  Future<Map<String, Object?>> exportAll() async {
+    try {
+      final profile = await _session.userDoc.get(_server);
+      final p = profile.data() ?? const {};
+      Future<List<Map<String, Object?>>> all(
+        Query<Map<String, dynamic>> query,
+      ) async {
+        final snap = await query.get(_server);
+        return [
+          for (final d in snap.docs) {'id': d.id, ..._plainMap(d.data())},
+        ];
+      }
+
+      final conversations = <Map<String, Object?>>[];
+      final convSnap = await _session
+          .collection('conversations')
+          .orderBy('createdAt')
+          .get(_server);
+      for (final c in convSnap.docs) {
+        final data = c.data();
+        final messages = await all(
+          c.reference.collection('messages').orderBy('index'),
+        );
+        conversations.add({
+          'id': c.id,
+          'title': data['title'],
+          'mode': data['mode'],
+          'createdAt': _plain(data['createdAt']),
+          'updatedAt': _plain(data['updatedAt']),
+          'messages': [
+            for (final m in messages)
+              {
+                'role': m['role'],
+                'content': m['content'],
+                'createdAt': m['createdAt'],
+              },
+          ],
+        });
+      }
+      final memories = await all(_session.collection('memories'));
+      return {
+        'format': 'solace-export',
+        'version': 1,
+        'exportedAt': DateTime.now().toUtc().toIso8601String(),
+        'profile': {
+          'name': p['name'],
+          'email': p['email'],
+          'bio': p['bio'],
+          'joinedAt': _plain(p['joinedAt']),
+        },
+        'settings': _plain(
+          (await _session
+                  .collection('settings')
+                  .doc('preferences')
+                  .get(_server))
+              .data(),
+        ),
+        'journals': await all(
+          _session.collection('journals').orderBy('createdAt'),
+        ),
+        'moodCheckIns': await all(
+          _session.collection('moods').orderBy('date'),
+        ),
+        'conversations': conversations,
+        'memories': [
+          for (final m in memories)
+            {
+              'content': m['content'],
+              'category': m['category'],
+              'source': m['basis'] == 'inferred'
+                  ? "Alex's impression"
+                  : 'You said this',
+              'inUse': m['isActive'] != false,
+              'createdAt': m['createdAt'],
+              'updatedAt': m['updatedAt'],
+            },
+        ],
+        'dailyReflections': await all(_session.collection('daily_analyses')),
+      };
+    } on FirebaseException catch (e) {
+      throw ExportException(
+        e.code == 'unavailable'
+            ? 'Exporting needs a connection, so the file includes everything. '
+                  'Check your connection and try again.'
+            : "Couldn't gather your data. Please try again.",
+      );
+    }
+  }
+
+  static Map<String, Object?> _plainMap(Map<String, dynamic> m) => {
+    for (final e in m.entries) e.key: _plain(e.value),
+  };
+
+  /// Firestore values as plain JSON values (timestamps as ISO 8601).
+  static Object? _plain(Object? v) => switch (v) {
+    Timestamp t => t.toDate().toUtc().toIso8601String(),
+    DateTime d => d.toUtc().toIso8601String(),
+    Map m => {for (final e in m.entries) '${e.key}': _plain(e.value)},
+    List l => [for (final x in l) _plain(x)],
+    GeoPoint g => {'latitude': g.latitude, 'longitude': g.longitude},
+    DocumentReference r => r.path,
+    _ => v,
+  };
 
   @override
   Future<void> deleteAllContent() async {

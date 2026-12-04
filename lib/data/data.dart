@@ -1,3 +1,4 @@
+export 'models/alex_memory.dart';
 export 'models/alex_mode.dart';
 export 'models/app_user.dart';
 export 'models/chat_message.dart';
@@ -12,6 +13,7 @@ export 'repositories/auth_repository.dart';
 export 'repositories/chat_repository.dart';
 export 'repositories/insight_repository.dart';
 export 'repositories/journal_repository.dart';
+export 'repositories/memory_repository.dart';
 export 'repositories/mood_repository.dart';
 export 'repositories/quote_repository.dart';
 export 'repositories/settings_repository.dart';

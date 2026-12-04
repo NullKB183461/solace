@@ -5,10 +5,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../data/data.dart';
 import '../../data/firebase/firebase_auth_repository.dart';
 import '../../data/firebase/firebase_chat.dart';
+import '../../data/firebase/firebase_memories.dart';
 import '../../data/firebase/firebase_quote_repository.dart';
 import '../../data/firebase/firebase_session.dart';
 import '../../data/firebase/firestore_entry_repositories.dart';
 import '../../data/firebase/firestore_insight_repository.dart';
+import '../../data/services/file_saver.dart';
 import '../../data/services/notification_service.dart';
 import '../constants/app_config.dart';
 
@@ -26,6 +28,8 @@ class AppDependencies {
     required this.accountData,
     required this.insights,
     required this.notifications,
+    required this.memories,
+    required this.fileSaver,
   });
 
   final AuthRepository auth;
@@ -41,6 +45,12 @@ class AppDependencies {
   final AccountDataService accountData;
   final InsightRepository insights;
   final NotificationService notifications;
+
+  /// What Alex remembers (read, correct, delete).
+  final MemoryRepository memories;
+
+  /// Saves exports where the user chooses.
+  final FileSaver fileSaver;
 
   /// Real Firebase Auth, Firestore and Cloud Functions. Private API keys
   /// live only in the backend; the app calls authenticated functions.
@@ -68,9 +78,11 @@ class AppDependencies {
       ai: CloudAlexService(functions),
       quotes: FirebaseQuoteRepository(session, functions),
       settings: FirestoreSettingsRepository(session),
-      accountData: CloudAccountDataService(functions),
+      accountData: CloudAccountDataService(functions, session),
       insights: FirestoreInsightRepository(session, functions),
       notifications: NotificationService(),
+      memories: FirestoreMemoryRepository(session, functions),
+      fileSaver: PlatformFileSaver(),
     );
   }
 }

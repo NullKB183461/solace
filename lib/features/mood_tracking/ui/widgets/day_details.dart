@@ -5,6 +5,7 @@ import '../../../../core/core.dart';
 import '../../../../data/data.dart';
 import '../../../../shared/shared.dart';
 import '../../../journal/cubit/journal_cubit.dart';
+import '../../../settings/cubit/settings_cubit.dart';
 import '../../../journal/ui/journal_detail_screen.dart';
 import '../../../journal/ui/journal_editor_screen.dart';
 import '../../cubit/insight_cubit.dart';
@@ -442,9 +443,12 @@ class _MoodPartState extends State<_MoodPart> {
         ],
         if (e != null && e.note.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(
-            e.note,
-            style: text.bodySmall?.copyWith(fontStyle: FontStyle.italic),
+          _Private(
+            showLabel: 'Show note',
+            child: Text(
+              e.note,
+              style: text.bodySmall?.copyWith(fontStyle: FontStyle.italic),
+            ),
           ),
         ],
         if (isToday && e == null) ...[
@@ -496,21 +500,48 @@ class _AnalysisPart extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              i.overview!,
-              style: context.text.bodyMedium?.copyWith(height: 1.45),
-            ),
-            if (i.themes.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
+            _Private(
+              showLabel: 'Show reflection',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final t in i.themes.take(3))
-                    TagChip(label: t, small: true),
+                  Text(
+                    i.overview!,
+                    style: context.text.bodyMedium?.copyWith(height: 1.45),
+                  ),
+                  if (i.themes.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final t in i.themes.take(3))
+                          TagChip(label: t, small: true),
+                      ],
+                    ),
+                  ],
                 ],
               ),
-            ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.auto_awesome_outlined,
+                  size: 14,
+                  color: p.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Written by AI from your entries, so it may miss things '
+                    'or get them wrong. It is not a diagnosis.',
+                    style: context.text.labelSmall,
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       );
@@ -599,6 +630,7 @@ class _JournalPart extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final text = context.text;
+    final hide = context.select((SettingsCubit c) => c.state.hidePreviews);
     if (entries.isEmpty) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -662,14 +694,22 @@ class _JournalPart extends StatelessWidget {
                           children: [
                             Text(e.displayTitle, style: text.titleSmall),
                             const SizedBox(height: 4),
-                            Text(
-                              e.content.trim().isEmpty
-                                  ? 'No text'
-                                  : e.content.trim(),
-                              style: text.bodySmall?.copyWith(height: 1.45),
-                              maxLines: full ? null : 3,
-                              overflow: full ? null : TextOverflow.ellipsis,
-                            ),
+                            if (hide)
+                              Text(
+                                'Open to read',
+                                style: text.bodySmall?.copyWith(
+                                  color: p.textSecondary,
+                                ),
+                              )
+                            else
+                              Text(
+                                e.content.trim().isEmpty
+                                    ? 'No text'
+                                    : e.content.trim(),
+                                style: text.bodySmall?.copyWith(height: 1.45),
+                                maxLines: full ? null : 3,
+                                overflow: full ? null : TextOverflow.ellipsis,
+                              ),
                             const SizedBox(height: 6),
                             Text(
                               '${AppDates.time(e.createdAt)} · ${e.category}',
@@ -686,6 +726,54 @@ class _JournalPart extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Private text (a note, a reflection) that stays hidden behind a "Show"
+/// button while "Hide entry previews" is on, until the person taps it.
+class _Private extends StatefulWidget {
+  const _Private({required this.showLabel, required this.child});
+
+  final String showLabel;
+  final Widget child;
+
+  @override
+  State<_Private> createState() => _PrivateState();
+}
+
+class _PrivateState extends State<_Private> {
+  bool _revealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final hide = context.select((SettingsCubit c) => c.state.hidePreviews);
+    if (!hide || _revealed) return widget.child;
+    final p = context.palette;
+    return Semantics(
+      button: true,
+      label: widget.showLabel,
+      hint: 'Hidden because Hide entry previews is on',
+      excludeSemantics: true,
+      onTap: () => setState(() => _revealed = true),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        onTap: () => setState(() => _revealed = true),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.visibility_outlined, size: 18, color: p.accentText),
+              const SizedBox(width: 8),
+              Text(
+                widget.showLabel,
+                style: context.text.labelLarge?.copyWith(color: p.accentText),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

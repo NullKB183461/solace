@@ -99,6 +99,11 @@ export const models = {
 /** Tunables for context management, retrieval and scheduling. */
 export const limits = {
   maxUserMessageChars: 4000,
+  /** Messages to Alex per user (see lib/rateLimit.ts). */
+  alexMessagesPerMinute: 8,
+  alexMessagesPerDay: 200,
+  /** Deleting data needs a sign-in (or password check) this recent. */
+  recentLoginMaxAgeSeconds: 600,
   recentMessageWindow: 20,
   recentMessageCharBudget: 12000,
   summaryTriggerCount: 28,

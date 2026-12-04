@@ -239,18 +239,21 @@ void main() {
     late MoodCubit mood;
     late JournalCubit journal;
     late InsightCubit insights;
+    late SettingsCubit settings;
 
     setUp(() async {
       repo = FakeMoodRepository();
       mood = MoodCubit(repo);
       journal = JournalCubit(FakeJournalRepository());
       insights = InsightCubit(FakeInsightRepository());
+      settings = SettingsCubit(FakeSettingsRepository());
       await mood.logToday(Mood.calm);
     });
     tearDown(() {
       mood.close();
       journal.close();
       insights.close();
+      settings.close();
     });
 
     Future<void> openDay(WidgetTester tester) async {
@@ -263,6 +266,7 @@ void main() {
             BlocProvider.value(value: mood),
             BlocProvider.value(value: journal),
             BlocProvider.value(value: insights),
+            BlocProvider.value(value: settings),
           ],
           child: MaterialApp(
             theme: testTheme(),

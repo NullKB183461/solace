@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/core.dart';
 import '../../../data/data.dart';
 import '../../../shared/shared.dart';
+import '../../settings/cubit/settings_cubit.dart';
 import '../../journal/cubit/journal_cubit.dart';
 import '../cubit/insight_cubit.dart';
 import '../cubit/mood_cubit.dart';
@@ -345,12 +346,18 @@ class _HistoryDayCard extends StatelessWidget {
     final p = context.palette;
     final text = context.text;
     final latest = entries.isEmpty ? null : entries.first;
-    final note = checkIn?.note.trim() ?? '';
-    final feelings = checkIn?.emotions ?? const <String>[];
+    // "Hide entry previews": titles only, no journal text, notes or feelings.
+    final hide = context.select((SettingsCubit c) => c.state.hidePreviews);
+    final note = hide ? '' : checkIn?.note.trim() ?? '';
+    final feelings = hide
+        ? const <String>[]
+        : checkIn?.emotions ?? const <String>[];
     final preview = latest != null
-        ? (latest.content.trim().isEmpty
+        ? (hide || latest.content.trim().isEmpty
               ? latest.displayTitle
               : latest.content.trim())
+        : hide && checkIn != null
+        ? 'Checked in'
         : note.isNotEmpty
         ? note
         : feelings.isNotEmpty

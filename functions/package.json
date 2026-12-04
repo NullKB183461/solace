@@ -11,6 +11,7 @@
     "build": "tsc -p tsconfig.json",
     "build:watch": "tsc -p tsconfig.json --watch",
     "test": "npm run build && node --test lib/test/logic.test.js",
+    "test:isolation": "npm run build && cd .. && firebase emulators:exec --only auth,firestore \"node functions/scripts/isolation-test.mjs\"",
     "serve": "npm run build && firebase emulators:start --only functions,firestore,auth",
     "deploy": "firebase deploy --only functions",
     "server": "npm run build && node lib/server/local.js",

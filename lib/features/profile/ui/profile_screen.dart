@@ -95,7 +95,7 @@ class ProfileScreen extends StatelessWidget {
                       SettingsTile(
                         icon: Icons.lock_outline_rounded,
                         title: 'Privacy',
-                        subtitle: 'Previews and your data',
+                        subtitle: "Previews, Alex's memory and your data",
                         onTap: () =>
                             AppRouter.push(context, const PrivacyScreen()),
                       ),

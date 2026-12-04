@@ -16,6 +16,7 @@ import {
 } from "./store";
 import { ExtractionSchema, MEMORY_CATEGORIES, type StoredMemory } from "./types";
 import { limits } from "../config";
+import { paths } from "../lib/firestore";
 
 export const EXTRACTION_SYSTEM_PROMPT = `You are the memory curator for Alex, an AI companion in the journaling app Solace.
 You read a short excerpt of a conversation between the user and Alex, plus the user's existing long-term memories, and decide which memory operations to perform.
@@ -130,6 +131,14 @@ export async function extractMemories(args: {
     },
     ExtractionSchema,
   );
+
+  // The model call can take a while: if the conversation (or the whole
+  // account) was deleted meanwhile, save nothing from it.
+  const stillThere = await paths.conversation(args.uid, args.conversationId).get();
+  if (!stillThere.exists) {
+    outcome.skipped.push({ reason: "conversation_deleted" });
+    return outcome;
+  }
 
   const byId = new Map(existing.map((m) => [m.id, m]));
   const validMessageIds = new Set(args.messages.map((m) => m.id));

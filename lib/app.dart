@@ -134,6 +134,7 @@ class _NotificationSyncState extends State<_NotificationSync>
           reminderTime: s.reminderTime,
           weeklySummary: s.weeklySummary,
           gentleNudges: s.gentleNudges,
+          hideDetails: s.hidePreviews,
         ),
         journals: journals,
         moods: moods,
@@ -152,7 +153,8 @@ class _NotificationSyncState extends State<_NotificationSync>
               a.dailyReminder != b.dailyReminder ||
               a.reminderTime != b.reminderTime ||
               a.weeklySummary != b.weeklySummary ||
-              a.gentleNudges != b.gentleNudges,
+              a.gentleNudges != b.gentleNudges ||
+              a.hidePreviews != b.hidePreviews,
           listener: (_, _) => _schedule(Duration.zero),
         ),
         BlocListener<AuthCubit, AuthState>(

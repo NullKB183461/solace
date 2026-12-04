@@ -12,6 +12,10 @@ import { findDuplicate } from "../memory/store";
 import { isSuitableQuote } from "../quotes/dailyQuote";
 import { parseEnv } from "../config";
 import { buildSystemPrompt } from "../alex/prompts";
+import { checkQuota } from "../lib/rateLimit";
+import { requireRecentLogin } from "../lib/auth";
+import { errorCodeFrom } from "../lib/groq";
+import type { CallableRequest } from "firebase-functions/v2/https";
 import { DailyAnalysisSchema } from "../analysis/schema";
 import { ExtractionSchema, type StoredMemory } from "../memory/types";
 
@@ -156,4 +160,66 @@ test("schemas reject malformed LLM output", () => {
   assert.equal(ExtractionSchema.safeParse({ operations: [{ action: "create", content: "x" }] }).success, false);
   assert.equal(ExtractionSchema.safeParse({ operations: [] }).success, true);
   assert.equal(DailyAnalysisSchema.safeParse({ overview: "x" }).success, false);
+});
+
+test("message limit: per minute, per day, and urgent messages", () => {
+  const limits = { perMinute: 2, perDay: 3, urgent: false };
+  const t0 = Date.parse("2026-12-04T10:00:00Z");
+  const a = checkQuota(undefined, t0, limits);
+  assert.ok(a.ok);
+  const b = checkQuota(a.ok ? a.next : undefined, t0 + 1000, limits);
+  assert.ok(b.ok);
+  // Third message in the same minute is refused...
+  const c = checkQuota(b.ok ? b.next : undefined, t0 + 2000, limits);
+  assert.deepEqual(c, { ok: false, reason: "minute" });
+  // ...unless it may signal a crisis.
+  assert.ok(checkQuota(b.ok ? b.next : undefined, t0 + 2000, { ...limits, urgent: true }).ok);
+  // A new minute resets the minute count, not the day count.
+  const d = checkQuota(b.ok ? b.next : undefined, t0 + 61_000, limits);
+  assert.ok(d.ok && d.next.minuteCount === 1 && d.next.dayCount === 3);
+  const e = checkQuota(d.ok ? d.next : undefined, t0 + 125_000, limits);
+  assert.deepEqual(e, { ok: false, reason: "day" });
+  // Urgent messages get a little extra daily room.
+  assert.ok(checkQuota(d.ok ? d.next : undefined, t0 + 125_000, { ...limits, urgent: true }).ok);
+  // The next UTC day starts fresh.
+  const f = checkQuota(d.ok ? d.next : undefined, Date.parse("2026-12-05T00:00:01Z"), limits);
+  assert.ok(f.ok && f.next.dayCount === 1);
+});
+
+test("deleting data needs a recent sign-in", () => {
+  const req = (authTime?: number) =>
+    ({ auth: { uid: "u1", token: authTime === undefined ? {} : { auth_time: authTime } } }) as unknown as CallableRequest<unknown>;
+  const now = 1_800_000_000;
+  assert.doesNotThrow(() => requireRecentLogin(req(now - 60), now, 600));
+  assert.throws(() => requireRecentLogin(req(now - 601), now, 600), /confirm your password/);
+  assert.throws(() => requireRecentLogin(req(), now, 600), /confirm your password/);
+});
+
+test("Alex's prompt guards against dependence and states its limits", () => {
+  const p = buildSystemPrompt(
+    "psychologist",
+    { summary: null, memories: [], dailyNotes: [], todayLine: null },
+    { crisis: false, userName: null, localTime: null },
+  );
+  assert.match(p, /never the only one/);
+  assert.match(p, /Don't foster dependence/);
+  assert.match(p, /can't contact anyone/);
+  assert.match(p, /You are an AI/);
+  assert.match(p, /Never diagnose/);
+});
+
+test("provider errors are logged by code, never by body text", () => {
+  const body = {
+    error: {
+      message: "Failed to generate JSON. See failed_generation for more details.",
+      type: "invalid_request_error",
+      code: "json_validate_failed",
+      failed_generation: "{\"overview\": \"You wrote about feeling alone...\"}",
+    },
+  };
+  assert.equal(errorCodeFrom(body), "json_validate_failed");
+  assert.equal(errorCodeFrom({ error: { type: "rate_limit_exceeded" } }), "rate_limit_exceeded");
+  assert.equal(errorCodeFrom({ error: { code: "I feel alone today" } }), null);
+  assert.equal(errorCodeFrom("plain text"), null);
+  assert.equal(errorCodeFrom(null), null);
 });
