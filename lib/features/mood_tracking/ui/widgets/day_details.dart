@@ -5,6 +5,7 @@ import '../../../../core/core.dart';
 import '../../../../data/data.dart';
 import '../../../../shared/shared.dart';
 import '../../../journal/cubit/journal_cubit.dart';
+import '../../../settings/cubit/settings_cubit.dart';
 import '../../../journal/ui/journal_detail_screen.dart';
 import '../../../journal/ui/journal_editor_screen.dart';
 import '../../cubit/insight_cubit.dart';
@@ -193,7 +194,7 @@ class _Note extends StatelessWidget {
   }
 }
 
-class _MoodPart extends StatelessWidget {
+class _MoodPart extends StatefulWidget {
   const _MoodPart({
     required this.entry,
     required this.journalMood,
@@ -206,20 +207,153 @@ class _MoodPart extends StatelessWidget {
   final Mood? journalMood;
   final bool isToday;
 
-  Future<void> _remove(BuildContext context, MoodEntry e) async {
-    final cubit = context.read<MoodCubit>();
-    final removed = await cubit.delete(e.id);
-    if (removed == null || !context.mounted) return;
-    AppSnack.show(
+  @override
+  State<_MoodPart> createState() => _MoodPartState();
+}
+
+/// Removing a check-in asks first, then offers Undo; a failure keeps it and
+/// offers to try again. Both are shown here rather than as a snackbar,
+/// which would sit under this sheet, out of reach.
+class _MoodPartState extends State<_MoodPart> {
+  /// The check-in just removed, kept so it can be brought back.
+  MoodEntry? _removed;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void didUpdateWidget(_MoodPart old) {
+    super.didUpdateWidget(old);
+    // A check-in is back (restored, or a new one): Undo no longer applies.
+    if (widget.entry != null) _removed = null;
+  }
+
+  Future<void> _remove(MoodEntry e) async {
+    final ok = await confirmDialog(
       context,
-      'Check-in removed',
-      actionLabel: 'Undo',
-      onAction: () => cubit.restore(removed),
+      title: 'Remove this check-in?',
+      message: 'You can undo right after.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    );
+    if (ok && mounted) await _delete(e);
+  }
+
+  Future<void> _delete(MoodEntry e) => _run(
+    () => context.read<MoodCubit>().delete(e.id),
+    removed: e,
+    error:
+        "Couldn't remove this check-in. Check your connection and try again.",
+  );
+
+  Future<void> _undo(MoodEntry e) => _run(
+    () => context.read<MoodCubit>().restore(e),
+    removed: null,
+    error: "Couldn't bring it back. Check your connection and try again.",
+  );
+
+  Future<void> _run(
+    Future<void> Function() action, {
+    required MoodEntry? removed,
+    required String error,
+  }) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _removed = removed;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      Haptics.medium();
+      setState(() {
+        _busy = false;
+        _error = error;
+      });
+    }
+  }
+
+  /// "Removed" with Undo, or the reason something failed, with Try again.
+  Widget? _status(MoodEntry? e) {
+    final removed = _removed;
+    final VoidCallback? retry;
+    final String message;
+    if (_error != null) {
+      message = _error!;
+      retry = removed != null
+          ? () => _undo(removed)
+          : e != null
+          ? () => _delete(e)
+          : null;
+    } else if (removed != null && e == null) {
+      message = 'Check-in removed.';
+      retry = null;
+    } else {
+      return null;
+    }
+    final p = context.palette;
+    final failed = _error != null;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: failed
+            ? p.danger.withValues(alpha: 0.12)
+            : p.accent.withValues(alpha: p.isDark ? 0.18 : 0.28),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              message,
+              style: context.text.bodyMedium?.copyWith(
+                color: failed ? p.danger : null,
+              ),
+            ),
+          ),
+          if (failed && retry != null)
+            AppButton(
+              label: 'Try again',
+              variant: AppButtonVariant.ghost,
+              compact: true,
+              expand: false,
+              onPressed: _busy ? null : retry,
+            )
+          else if (!failed && removed != null)
+            AppButton(
+              label: 'Undo',
+              variant: AppButtonVariant.ghost,
+              compact: true,
+              expand: false,
+              loading: _busy,
+              onPressed: () => _undo(removed),
+            ),
+        ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final status = _status(widget.entry);
+    final part = _content(context);
+    if (status == null) return part;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [status, part],
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    final entry = widget.entry;
+    final journalMood = widget.journalMood;
+    final isToday = widget.isToday;
     final text = context.text;
     final p = context.palette;
     final e = entry;
@@ -278,7 +412,7 @@ class _MoodPart extends StatelessWidget {
               ),
               IconButton(
                 tooltip: 'Remove check-in',
-                onPressed: () => _remove(context, e),
+                onPressed: _busy ? null : () => _remove(e),
                 icon: Icon(
                   Icons.delete_outline_rounded,
                   size: 20,
@@ -288,7 +422,7 @@ class _MoodPart extends StatelessWidget {
             ] else if (!isToday && e != null)
               IconButton(
                 tooltip: 'Remove check-in',
-                onPressed: () => _remove(context, e),
+                onPressed: _busy ? null : () => _remove(e),
                 icon: Icon(
                   Icons.delete_outline_rounded,
                   size: 20,
@@ -309,9 +443,12 @@ class _MoodPart extends StatelessWidget {
         ],
         if (e != null && e.note.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(
-            e.note,
-            style: text.bodySmall?.copyWith(fontStyle: FontStyle.italic),
+          _Private(
+            showLabel: 'Show note',
+            child: Text(
+              e.note,
+              style: text.bodySmall?.copyWith(fontStyle: FontStyle.italic),
+            ),
           ),
         ],
         if (isToday && e == null) ...[
@@ -363,21 +500,48 @@ class _AnalysisPart extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              i.overview!,
-              style: context.text.bodyMedium?.copyWith(height: 1.45),
-            ),
-            if (i.themes.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
+            _Private(
+              showLabel: 'Show reflection',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final t in i.themes.take(3))
-                    TagChip(label: t, small: true),
+                  Text(
+                    i.overview!,
+                    style: context.text.bodyMedium?.copyWith(height: 1.45),
+                  ),
+                  if (i.themes.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final t in i.themes.take(3))
+                          TagChip(label: t, small: true),
+                      ],
+                    ),
+                  ],
                 ],
               ),
-            ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.auto_awesome_outlined,
+                  size: 14,
+                  color: p.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Written by AI from your entries, so it may miss things '
+                    'or get them wrong. It is not a diagnosis.',
+                    style: context.text.labelSmall,
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       );
@@ -466,6 +630,7 @@ class _JournalPart extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final text = context.text;
+    final hide = context.select((SettingsCubit c) => c.state.hidePreviews);
     if (entries.isEmpty) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -529,14 +694,22 @@ class _JournalPart extends StatelessWidget {
                           children: [
                             Text(e.displayTitle, style: text.titleSmall),
                             const SizedBox(height: 4),
-                            Text(
-                              e.content.trim().isEmpty
-                                  ? 'No text'
-                                  : e.content.trim(),
-                              style: text.bodySmall?.copyWith(height: 1.45),
-                              maxLines: full ? null : 3,
-                              overflow: full ? null : TextOverflow.ellipsis,
-                            ),
+                            if (hide)
+                              Text(
+                                'Open to read',
+                                style: text.bodySmall?.copyWith(
+                                  color: p.textSecondary,
+                                ),
+                              )
+                            else
+                              Text(
+                                e.content.trim().isEmpty
+                                    ? 'No text'
+                                    : e.content.trim(),
+                                style: text.bodySmall?.copyWith(height: 1.45),
+                                maxLines: full ? null : 3,
+                                overflow: full ? null : TextOverflow.ellipsis,
+                              ),
                             const SizedBox(height: 6),
                             Text(
                               '${AppDates.time(e.createdAt)} · ${e.category}',
@@ -553,6 +726,54 @@ class _JournalPart extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Private text (a note, a reflection) that stays hidden behind a "Show"
+/// button while "Hide entry previews" is on, until the person taps it.
+class _Private extends StatefulWidget {
+  const _Private({required this.showLabel, required this.child});
+
+  final String showLabel;
+  final Widget child;
+
+  @override
+  State<_Private> createState() => _PrivateState();
+}
+
+class _PrivateState extends State<_Private> {
+  bool _revealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final hide = context.select((SettingsCubit c) => c.state.hidePreviews);
+    if (!hide || _revealed) return widget.child;
+    final p = context.palette;
+    return Semantics(
+      button: true,
+      label: widget.showLabel,
+      hint: 'Hidden because Hide entry previews is on',
+      excludeSemantics: true,
+      onTap: () => setState(() => _revealed = true),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        onTap: () => setState(() => _revealed = true),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.visibility_outlined, size: 18, color: p.accentText),
+              const SizedBox(width: 8),
+              Text(
+                widget.showLabel,
+                style: context.text.labelLarge?.copyWith(color: p.accentText),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

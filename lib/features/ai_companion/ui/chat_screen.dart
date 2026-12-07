@@ -3,12 +3,21 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/core.dart';
+import '../../../core/safety/crisis_signal.dart';
 import '../../../data/data.dart';
 import '../../../shared/shared.dart';
 import '../../journal/ui/journal_editor_screen.dart';
 import '../cubit/chat_cubit.dart';
 import 'conversation_history_panel.dart';
+import 'memories_screen.dart';
 import 'widgets/message_bubble.dart';
+import 'widgets/support_sheet.dart';
+
+/// Crisis resources and what Alex is; also linked to Alex's memories.
+void _openSupport(BuildContext context) => showSupportSheet(
+  context,
+  onMemories: () => MemoriesScreen.open(context),
+);
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -101,6 +110,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     child: _SafetyBanner(
                       onClose: () => setState(() => _bannerVisible = false),
+                      onHelp: () => _openSupport(context),
                     ),
                   ),
                 Expanded(child: _body(s)),
@@ -205,6 +215,13 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 8),
+          // Always here, even after the intro notice is dismissed.
+          RoundIconButton(
+            icon: Icons.health_and_safety_outlined,
+            tooltip: 'Support and safety',
+            onTap: () => _openSupport(context),
+          ),
           if (state.messages.isNotEmpty) ...[
             const SizedBox(width: 8),
             RoundIconButton(
@@ -299,9 +316,10 @@ class ModeSelector extends StatelessWidget {
 }
 
 class _SafetyBanner extends StatelessWidget {
-  const _SafetyBanner({required this.onClose});
+  const _SafetyBanner({required this.onClose, required this.onHelp});
 
   final VoidCallback onClose;
+  final VoidCallback onHelp;
 
   @override
   Widget build(BuildContext context) {
@@ -315,10 +333,31 @@ class _SafetyBanner extends StatelessWidget {
           Icon(Icons.info_outline_rounded, size: 18, color: p.plum),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              'Alex is an AI companion, not a therapist or crisis service. '
-              'If you are in danger, contact your local emergency number.',
-              style: context.text.bodySmall,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Alex is an AI companion, not a therapist or crisis '
+                  'service, and it can get things wrong. If you are in '
+                  'danger, contact your local emergency number.',
+                  style: context.text.bodySmall,
+                ),
+                TextButton(
+                  onPressed: onHelp,
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(48, 40),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                    alignment: Alignment.centerLeft,
+                  ),
+                  child: Text(
+                    'Find help and learn about Alex',
+                    style: context.text.labelLarge?.copyWith(
+                      color: p.accentText,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           IconButton(
@@ -406,6 +445,15 @@ class _MessageList extends StatelessWidget {
         !state.typing &&
         state.failedMessageId == null;
 
+    // Keep help in view while a recent message may signal a crisis, even
+    // if Alex couldn't reply.
+    final recent = messages.length > 6
+        ? messages.sublist(messages.length - 6)
+        : messages;
+    final showSupport = recent.any(
+      (m) => m.crisis || (m.isUser && mayIndicateCrisis(m.text)),
+    );
+
     String? lastUserText;
     for (final m in messages.reversed) {
       if (m.isUser) {
@@ -445,6 +493,11 @@ class _MessageList extends StatelessWidget {
             ],
           ),
         ).animate().fadeIn(duration: 400.ms, delay: 250.ms),
+      if (showSupport)
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          child: SupportCard(onOpen: () => _openSupport(context)),
+        ),
       if (state.failedMessageId != null)
         SoftCard(
           muted: true,

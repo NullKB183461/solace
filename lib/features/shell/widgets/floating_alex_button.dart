@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/core.dart';
-import '../../../shared/illustrations/shapes.dart';
+import 'alex_companion.dart';
 
-/// A draggable orb that opens the Alex chat, styled after the Solace mark
-/// (a glowing crescent on olive). Drag it anywhere; on release it settles
-/// against the nearer side edge. It always stays on screen and clear of
-/// the bottom navigation, and its position is remembered on this device.
+/// Floating shortcut to the Alex chat, drawn as the animated
+/// [AlexCompanion]. Drag it anywhere; on release it settles against the
+/// nearer side edge. It always stays on screen and clear of the bottom
+/// navigation, and its position is remembered on this device.
 ///
 /// Fills its parent (put it in a Positioned.fill); only the orb itself
 /// takes touches, so everything around it stays usable.
@@ -16,6 +16,7 @@ class FloatingAlexButton extends StatefulWidget {
     super.key,
     required this.onPressed,
     required this.bottomReserved,
+    this.active = true,
   });
 
   final VoidCallback onPressed;
@@ -23,12 +24,19 @@ class FloatingAlexButton extends StatefulWidget {
   /// Height at the bottom of the screen kept free (the navigation bar).
   final double bottomReserved;
 
+  /// False while the button is hidden; pauses its animation.
+  final bool active;
+
+  /// Bottom padding a scrolling screen behind the button should add so its
+  /// last item can scroll clear of the resting companion.
+  static const contentClearance = _FloatingAlexButtonState._size + 16;
+
   @override
   State<FloatingAlexButton> createState() => _FloatingAlexButtonState();
 }
 
 class _FloatingAlexButtonState extends State<FloatingAlexButton> {
-  static const _size = 60.0;
+  static const _size = 58.0;
   static const _edge = 14.0;
   static const _prefSide = 'alex_button.right';
   static const _prefY = 'alex_button.y';
@@ -40,6 +48,12 @@ class _FloatingAlexButtonState extends State<FloatingAlexButton> {
 
   /// Live top-left position while dragging.
   Offset? _drag;
+
+  bool _pressed = false;
+
+  void _press(bool value) {
+    if (_pressed != value) setState(() => _pressed = value);
+  }
 
   @override
   void initState() {
@@ -79,13 +93,15 @@ class _FloatingAlexButtonState extends State<FloatingAlexButton> {
       builder: (context, box) {
         final minX = _edge;
         final maxX = box.maxWidth - _size - _edge;
-        final minY = padding.top + 8;
+        final minY = padding.top + 8 + AlexCompanion.overhangTop;
         final maxY = box.maxHeight - widget.bottomReserved - _size - 8;
         final span = (maxY - minY).clamp(0.0, double.infinity);
 
         final rest = Offset(_right ? maxX : minX, minY + span * _y);
         final pos = _drag ?? rest;
         final dragging = _drag != null;
+        // The bubble faces the middle of the screen.
+        final onRightHalf = pos.dx + _size / 2 > box.maxWidth / 2;
 
         return Stack(
           children: [
@@ -99,11 +115,17 @@ class _FloatingAlexButtonState extends State<FloatingAlexButton> {
                 label: 'Talk to Alex',
                 hint: 'Opens your chat with Alex',
                 child: GestureDetector(
+                  onTapDown: (_) => _press(true),
+                  onTapUp: (_) => _press(false),
+                  onTapCancel: () => _press(false),
                   onTap: () {
                     Haptics.light();
                     widget.onPressed();
                   },
-                  onPanStart: (_) => setState(() => _drag = pos),
+                  onPanStart: (_) => setState(() {
+                    _pressed = false;
+                    _drag = pos;
+                  }),
                   onPanUpdate: (d) => setState(() {
                     final p = _drag! + d.delta;
                     _drag = Offset(
@@ -122,10 +144,18 @@ class _FloatingAlexButtonState extends State<FloatingAlexButton> {
                     _persist();
                   },
                   child: AnimatedScale(
-                    scale: dragging ? 1.08 : 1,
+                    scale: dragging
+                        ? 1.08
+                        : _pressed
+                        ? 0.92
+                        : 1,
                     duration: AppMotion.fast,
                     curve: AppMotion.smooth,
-                    child: const _AlexOrb(size: _size),
+                    child: AlexCompanion(
+                      size: _size,
+                      bubbleOnLeft: onRightHalf,
+                      animate: widget.active && !dragging,
+                    ),
                   ),
                 ),
               ),
@@ -135,72 +165,4 @@ class _FloatingAlexButtonState extends State<FloatingAlexButton> {
       },
     );
   }
-}
-
-class _AlexOrb extends StatelessWidget {
-  const _AlexOrb({required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [p.primary, p.primaryDeep],
-        ),
-        border: Border.all(color: p.moonGlow.withValues(alpha: 0.35)),
-        boxShadow: [
-          BoxShadow(
-            color: p.moonGlow.withValues(alpha: p.isDark ? 0.22 : 0.45),
-            blurRadius: 18,
-            spreadRadius: 1,
-          ),
-          BoxShadow(
-            color: p.shadow,
-            blurRadius: 16,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: CustomPaint(painter: _CrescentPainter(p.moonGlow, p.gold)),
-    );
-  }
-}
-
-/// The Solace crescent with a small sparkle beside it.
-class _CrescentPainter extends CustomPainter {
-  _CrescentPainter(this.moon, this.sparkle);
-
-  final Color moon;
-  final Color sparkle;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width;
-    final c = Offset(s * 0.46, s * 0.54);
-    final r = s * 0.25;
-    canvas.drawCircle(
-      c,
-      r * 1.25,
-      Paint()
-        ..color = moon.withValues(alpha: 0.18)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-    );
-    canvas.drawPath(crescentPath(c, r), Paint()..color = moon);
-    canvas.drawPath(
-      sparklePath(Offset(s * 0.70, s * 0.30), s * 0.085),
-      Paint()..color = Color.lerp(moon, sparkle, 0.35)!,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_CrescentPainter old) =>
-      old.moon != moon || old.sparkle != sparkle;
 }

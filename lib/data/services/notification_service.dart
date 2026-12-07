@@ -21,12 +21,16 @@ class NotificationPrefs {
     required this.reminderTime,
     required this.weeklySummary,
     required this.gentleNudges,
+    this.hideDetails = false,
   });
 
   final bool dailyReminder;
   final TimeOfDay reminderTime;
   final bool weeklySummary;
   final bool gentleNudges;
+
+  /// "Hide entry previews" is on: notifications carry no counts or moods.
+  final bool hideDetails;
 
   bool get anyEnabled => dailyReminder || weeklySummary || gentleNudges;
 }
@@ -179,11 +183,11 @@ class NotificationService {
       var at = nextWeekly(summaryWeekday, summaryTime, now);
       for (var i = 0; i < _weeklyIds.length; i++) {
         final weekStart = startOfWeek(at);
-        final body = i == 0
+        final body = i == 0 && !prefs.hideDetails
             ? weeklySummaryBody(
                 weeklyStats(journals, moods, from: weekStart, to: at),
               )
-            : 'Take a moment to look back on your week in Solace.';
+            : genericWeeklyBody;
         await _plugin.zonedSchedule(
           id: _weeklyIds[i],
           scheduledDate: at,
@@ -194,6 +198,9 @@ class NotificationService {
             'weekly_summary',
             'Weekly summary',
             'A calm look back at your week, every Sunday evening',
+            // Mentions how the week went: hidden on a locked screen when the
+            // phone is set to hide sensitive notification content.
+            private: true,
           ),
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
@@ -232,16 +239,21 @@ class NotificationService {
     await _plugin.cancelAll();
   }
 
-  static NotificationDetails _details(String id, String name, String desc) =>
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          id,
-          name,
-          channelDescription: desc,
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
-        ),
-      );
+  static NotificationDetails _details(
+    String id,
+    String name,
+    String desc, {
+    bool private = false,
+  }) => NotificationDetails(
+    android: AndroidNotificationDetails(
+      id,
+      name,
+      channelDescription: desc,
+      importance: Importance.defaultImportance,
+      priority: Priority.defaultPriority,
+      visibility: private ? NotificationVisibility.private : null,
+    ),
+  );
 
   static NotificationTarget? _parse(String? payload) {
     for (final t in NotificationTarget.values) {
@@ -317,6 +329,10 @@ class NotificationService {
       topMood: top,
     );
   }
+
+  /// Weekly summary text with no details (also used for later weeks).
+  static const genericWeeklyBody =
+      'Take a moment to look back on your week in Solace.';
 
   @visibleForTesting
   static String weeklySummaryBody(

@@ -18,20 +18,37 @@ Color moodColor(Mood mood) {
   }
 }
 
-/// Expressive hand-drawn mood face.
+/// Expressive hand-drawn mood face. Each mood has its own expression as
+/// well as its colour, so it never relies on colour alone.
+///
+/// Silent for screen readers unless [semanticLabel] is given (or
+/// [announce] is true, which reads the mood's description). Leave it
+/// silent when a text label for the mood is shown beside it.
 class MoodFace extends StatelessWidget {
-  const MoodFace({super.key, required this.mood, this.size = 48});
+  const MoodFace({
+    super.key,
+    required this.mood,
+    this.size = 48,
+    this.semanticLabel,
+    this.announce = false,
+  });
 
   final Mood mood;
   final double size;
+  final String? semanticLabel;
+  final bool announce;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    final face = SizedBox(
       width: size,
       height: size,
       child: CustomPaint(painter: MoodFacePainter(mood)),
     );
+    final label =
+        semanticLabel ?? (announce ? 'Mood: ${mood.description}' : null);
+    if (label == null) return ExcludeSemantics(child: face);
+    return Semantics(label: label, image: true, child: face);
   }
 }
 

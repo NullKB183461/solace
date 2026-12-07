@@ -186,7 +186,9 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                             : 'Notifications are scheduled on this phone, so they arrive even when '
                                   "you're offline. The daily reminder comes at the time you choose, the "
                                   'weekly summary on Sunday evenings, and gentle nudges on Tuesday, '
-                                  'Thursday and Saturday.',
+                                  'Thursday and Saturday.\n\nNotifications never include your journal '
+                                  'text or notes. With Hide entry previews on, the weekly summary '
+                                  'leaves out your counts and moods too.',
                         style: context.text.bodySmall?.copyWith(
                           color: blocked ? p.danger : null,
                         ),

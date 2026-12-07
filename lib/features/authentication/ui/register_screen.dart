@@ -5,6 +5,7 @@ import '../../../core/core.dart';
 import '../../../shared/shared.dart';
 import '../cubit/auth_cubit.dart';
 import 'widgets/auth_layout.dart';
+import 'widgets/password_guide.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -19,8 +20,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
+  final _passwordFocus = FocusNode();
   bool _loading = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // The password guide opens when the field is focused.
+    _passwordFocus.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -28,6 +37,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -96,6 +106,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               label: 'Password',
               hint: 'At least 8 characters',
               controller: _password,
+              focusNode: _passwordFocus,
               prefixIcon: Icons.lock_outline_rounded,
               obscure: true,
               textInputAction: TextInputAction.next,
@@ -103,8 +114,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
               onChanged: (_) => setState(() {}),
               enabled: !_loading,
             ),
-            const SizedBox(height: 10),
-            _StrengthMeter(password: _password.text),
+            AnimatedSize(
+              duration: AppMotion.medium,
+              curve: AppMotion.smooth,
+              alignment: Alignment.topCenter,
+              child: _passwordFocus.hasFocus || _password.text.isNotEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: PasswordGuide(password: _password.text),
+                    )
+                  : const SizedBox(width: double.infinity),
+            ),
             const SizedBox(height: 18),
             AppTextField(
               label: 'Confirm password',
@@ -135,66 +155,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Four-segment bar that fills as the password gets stronger.
-class _StrengthMeter extends StatelessWidget {
-  const _StrengthMeter({required this.password});
-
-  final String password;
-
-  int get _score {
-    var score = 0;
-    if (password.length >= 8) score++;
-    if (RegExp(r'[A-Za-z]').hasMatch(password) &&
-        RegExp(r'\d').hasMatch(password)) {
-      score++;
-    }
-    if (password.length >= 12) score++;
-    if (RegExp(r'[^A-Za-z0-9]').hasMatch(password)) score++;
-    return score;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final score = _score;
-    final labels = [
-      'Too short',
-      'Getting there',
-      'Good',
-      'Strong',
-      'Very strong',
-    ];
-    final colors = [p.danger, p.gold, p.gold, p.success, p.success];
-    return Row(
-      children: [
-        for (var i = 0; i < 4; i++)
-          Expanded(
-            child: AnimatedContainer(
-              duration: AppMotion.medium,
-              height: 5,
-              margin: EdgeInsets.only(right: i == 3 ? 0 : 6),
-              decoration: BoxDecoration(
-                color: password.isNotEmpty && i < score
-                    ? colors[score]
-                    : p.border,
-                borderRadius: BorderRadius.circular(5),
-              ),
-            ),
-          ),
-        const SizedBox(width: 12),
-        SizedBox(
-          width: 92,
-          child: Text(
-            password.isEmpty ? '' : labels[score],
-            style: context.text.labelSmall,
-            textAlign: TextAlign.right,
-          ),
-        ),
-      ],
     );
   }
 }

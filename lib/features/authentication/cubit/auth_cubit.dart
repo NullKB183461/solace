@@ -97,9 +97,9 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   /// Returns an error message, or null when the account was deleted.
-  Future<String?> deleteAccount() async {
+  Future<String?> deleteAccount(String password) async {
     try {
-      await _repository.deleteAccount();
+      await _repository.deleteAccount(password: password);
       emit(const AuthState(ready: true));
       return null;
     } on AuthException catch (e) {
@@ -108,4 +108,20 @@ class AuthCubit extends Cubit<AuthState> {
       return 'Could not delete your account. Please try again.';
     }
   }
+
+  /// Checks the password again before a sensitive action. Returns an
+  /// error message, or null when it was right.
+  Future<String?> confirmPassword(String password) async {
+    try {
+      await _repository.confirmPassword(password);
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (_) {
+      return "Couldn't check your password. Please try again.";
+    }
+  }
+
+  /// False when some changes made on this device haven't synced yet.
+  Future<bool> changesSynced() => _repository.waitForSync();
 }

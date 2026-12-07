@@ -26,11 +26,16 @@ class FirebaseSession {
   /// Awaits a write, but treats a slow acknowledgement as success: Firestore
   /// has already applied it to the local cache and will sync when online.
   /// Permission or validation errors still surface.
-  static Future<void> commit(Future<void> write) async {
+  ///
+  /// Returns true when the server confirmed the write, false when it is
+  /// queued on this device and will sync later.
+  static Future<bool> commit(Future<void> write) async {
     try {
       await write.timeout(const Duration(seconds: 6));
+      return true;
     } on TimeoutException {
       // Queued offline; Firestore retries automatically.
+      return false;
     }
   }
 }

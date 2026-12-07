@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch-screen themes for when the in-app Appearance setting differs from
+     the system's. MainActivity passes one to SplashScreen.setSplashScreenTheme
+     (Android 13+), which applies it from the next launch. Colours match
+     flutter_native_splash in pubspec.yaml; kept in their own file so
+     regenerating the native splash doesn't remove them. -->
+<resources>
+    <style name="SplashTheme.Light" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowSplashScreenBackground">#FDF5E8</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/android12splash</item>
+    </style>
+    <style name="SplashTheme.Dark" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowSplashScreenBackground">#2D2644</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/android12splash</item>
+    </style>
+</resources>

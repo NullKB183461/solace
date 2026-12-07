@@ -24,56 +24,68 @@ class MoodSelector extends StatelessWidget {
     final faceSize = compact ? 44.0 : 56.0;
     return Row(
       children: [
-        for (final mood in Mood.values.reversed)
+        for (final mood in Mood.scale)
           Expanded(
-            child: PressableScale(
+            child: Semantics(
+              button: true,
+              selected: selected == mood,
+              label: mood.label,
+              hint: mood.blurb,
+              excludeSemantics: true,
               onTap: () => onChanged(mood),
-              scale: 0.92,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedScale(
-                    scale: selected == mood ? 1.16 : 1,
-                    duration: AppMotion.medium,
-                    curve: Curves.easeOutBack,
-                    child: AnimatedContainer(
+              child: PressableScale(
+                onTap: () => onChanged(mood),
+                scale: 0.92,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedScale(
+                      scale: selected == mood ? 1.16 : 1,
                       duration: AppMotion.medium,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        boxShadow: selected == mood
-                            ? [
-                                BoxShadow(
-                                  color: moodColor(mood)
-                                      .withValues(alpha: 0.75),
-                                  blurRadius: 20,
-                                  spreadRadius: 1,
-                                ),
-                              ]
-                            : const [],
-                      ),
-                      child: Opacity(
-                        opacity: selected == null || selected == mood
-                            ? 1
-                            : 0.55,
-                        child: MoodFace(mood: mood, size: faceSize),
+                      curve: Curves.easeOutBack,
+                      child: AnimatedContainer(
+                        duration: AppMotion.medium,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: selected == mood
+                              ? [
+                                  BoxShadow(
+                                    color: moodColor(mood)
+                                        .withValues(alpha: 0.75),
+                                    blurRadius: 20,
+                                    spreadRadius: 1,
+                                  ),
+                                ]
+                              : const [],
+                        ),
+                        child: Opacity(
+                          opacity: selected == null || selected == mood
+                              ? 1
+                              : 0.55,
+                          child: MoodFace(mood: mood, size: faceSize),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  AnimatedDefaultTextStyle(
-                    duration: AppMotion.fast,
-                    style: (context.text.labelSmall ?? const TextStyle())
-                        .copyWith(
-                          color: selected == mood
-                              ? p.textPrimary
-                              : p.textSecondary,
-                          fontWeight: selected == mood
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                        ),
-                    child: Text(mood.label),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    AnimatedDefaultTextStyle(
+                      duration: AppMotion.fast,
+                      style: (context.text.labelSmall ?? const TextStyle())
+                          .copyWith(
+                            color: selected == mood
+                                ? p.textPrimary
+                                : p.textSecondary,
+                            fontWeight: selected == mood
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                          ),
+                      child: Text(
+                        mood.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

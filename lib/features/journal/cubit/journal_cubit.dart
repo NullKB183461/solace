@@ -3,61 +3,169 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/core.dart';
 import '../../../data/data.dart';
 
+/// A date window for filtering entries: [start] inclusive, [end] exclusive.
+class JournalDateRange {
+  const JournalDateRange({
+    required this.start,
+    required this.end,
+    required this.label,
+    this.presetDays,
+  });
+
+  /// The last [days] days, including today.
+  factory JournalDateRange.lastDays(int days, {DateTime? now}) {
+    final today = AppDates.dateOnly(now ?? DateTime.now());
+    return JournalDateRange(
+      start: today.subtract(Duration(days: days - 1)),
+      end: today.add(const Duration(days: 1)),
+      label: 'Last $days days',
+      presetDays: days,
+    );
+  }
+
+  /// Whole days from [first] to [last], both included.
+  factory JournalDateRange.days(DateTime first, DateTime last) {
+    final a = AppDates.dateOnly(first);
+    final b = AppDates.dateOnly(last);
+    return JournalDateRange(
+      start: a,
+      end: b.add(const Duration(days: 1)),
+      label: a == b
+          ? AppDates.shortDate(a)
+          : '${AppDates.shortDate(a)} – ${AppDates.shortDate(b)}',
+    );
+  }
+
+  final DateTime start;
+  final DateTime end;
+  final String label;
+
+  /// Set for "last N days" ranges; null for picked dates.
+  final int? presetDays;
+
+  bool contains(DateTime d) => !d.isBefore(start) && d.isBefore(end);
+
+  /// Last day included.
+  DateTime get last => end.subtract(const Duration(days: 1));
+}
+
 class JournalState {
   const JournalState({
     this.status = LoadStatus.loading,
     this.entries = const [],
+    this.drafts = const [],
     this.query = '',
     this.moodFilter,
     this.categoryFilter,
+    this.tagFilter,
+    this.dateRange,
     this.newestFirst = true,
   });
 
   final LoadStatus status;
   final List<JournalEntry> entries;
+
+  /// Unsaved writing kept on this device, newest first.
+  final List<JournalDraft> drafts;
   final String query;
   final Mood? moodFilter;
   final String? categoryFilter;
+  final String? tagFilter;
+  final JournalDateRange? dateRange;
   final bool newestFirst;
 
   JournalState copyWith({
     LoadStatus? status,
     List<JournalEntry>? entries,
+    List<JournalDraft>? drafts,
     String? query,
     Mood? moodFilter,
     bool clearMood = false,
     String? categoryFilter,
     bool clearCategory = false,
+    String? tagFilter,
+    bool clearTag = false,
+    JournalDateRange? dateRange,
+    bool clearDateRange = false,
     bool? newestFirst,
   }) {
     return JournalState(
       status: status ?? this.status,
       entries: entries ?? this.entries,
+      drafts: drafts ?? this.drafts,
       query: query ?? this.query,
       moodFilter: clearMood ? null : (moodFilter ?? this.moodFilter),
       categoryFilter: clearCategory
           ? null
           : (categoryFilter ?? this.categoryFilter),
+      tagFilter: clearTag ? null : (tagFilter ?? this.tagFilter),
+      dateRange: clearDateRange ? null : (dateRange ?? this.dateRange),
       newestFirst: newestFirst ?? this.newestFirst,
     );
   }
 
+  /// Anything narrowing the list (sort order does not hide entries).
   bool get hasFilters =>
-      query.trim().isNotEmpty || moodFilter != null || categoryFilter != null;
+      query.trim().isNotEmpty ||
+      moodFilter != null ||
+      categoryFilter != null ||
+      tagFilter != null ||
+      dateRange != null;
+
+  /// Filters or a non-default sort are in effect.
+  bool get hasAdjustments => hasFilters || !newestFirst;
+
+  /// Whether the journal has anything in it yet: saved entries, or a new
+  /// entry still being written (a draft on this device). Until then the
+  /// empty state's "Write your first entry" is the way in, so the floating
+  /// Write button stays hidden.
+  bool get journalStarted =>
+      entries.isNotEmpty || drafts.any((d) => d.isNewEntry);
+
+  /// Tags used across entries, most used first.
+  List<String> get usedTags {
+    final counts = <String, int>{};
+    for (final e in entries) {
+      for (final t in e.tags) {
+        counts[t] = (counts[t] ?? 0) + 1;
+      }
+    }
+    final list = counts.keys.toList()
+      ..sort((a, b) {
+        final byCount = counts[b]!.compareTo(counts[a]!);
+        return byCount != 0 ? byCount : a.compareTo(b);
+      });
+    return list;
+  }
+
+  /// Whether [e] matches the search text. Matches title, writing, category,
+  /// tags and mood; a leading # searches tags only.
+  static bool matchesQuery(JournalEntry e, String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    if (q.startsWith('#')) {
+      final tag = q.substring(1);
+      return tag.isEmpty || e.tags.any((t) => t.toLowerCase().startsWith(tag));
+    }
+    final haystack = [
+      e.title,
+      e.content,
+      e.category,
+      ...e.tags,
+      if (e.mood != null) e.mood!.label,
+    ].join(' ').toLowerCase();
+    // Every word must appear somewhere ("calm work" finds calm work days).
+    return q.split(RegExp(r'\s+')).every(haystack.contains);
+  }
 
   /// Entries after search, filters and sorting.
   List<JournalEntry> get visible {
-    final q = query.trim().toLowerCase();
     final list = entries.where((e) {
       if (moodFilter != null && e.mood != moodFilter) return false;
       if (categoryFilter != null && e.category != categoryFilter) return false;
-      if (q.isNotEmpty) {
-        final haystack =
-            '${e.title} ${e.content} ${e.category} ${e.tags.join(' ')}'
-                .toLowerCase();
-        if (!haystack.contains(q)) return false;
-      }
-      return true;
+      if (tagFilter != null && !e.tags.contains(tagFilter)) return false;
+      if (dateRange != null && !dateRange!.contains(e.createdAt)) return false;
+      return matchesQuery(e, query);
     }).toList();
     list.sort(
       (a, b) => newestFirst
@@ -100,12 +208,14 @@ class JournalState {
 
 class JournalCubit extends Cubit<JournalState> {
   /// Loaded by the session listener in app.dart once a user is signed in.
-  JournalCubit(this._repository) : super(const JournalState());
+  JournalCubit(this._repository, {this._drafts}) : super(const JournalState());
 
   final JournalRepository _repository;
+  final JournalDraftStore? _drafts;
 
   Future<void> load() async {
     emit(state.copyWith(status: LoadStatus.loading));
+    await loadDrafts();
     try {
       final entries = await _repository.getEntries();
       emit(state.copyWith(status: LoadStatus.ready, entries: entries));
@@ -114,15 +224,23 @@ class JournalCubit extends Cubit<JournalState> {
     }
   }
 
-  Future<void> save(JournalEntry entry) async {
-    final saved = await _repository.save(entry);
-    final list = state.entries.where((e) => e.id != saved.id).toList()
-      ..add(saved);
+  /// Saves [entry] and forgets its draft ([draftKey], default the entry id).
+  /// Returns true when the server confirmed the save, false when it is
+  /// stored on this device and will sync later. Throws when it failed; the
+  /// draft is kept in that case.
+  Future<bool> save(JournalEntry entry, {String? draftKey}) async {
+    final synced = await _repository.save(entry);
+    final list = state.entries.where((e) => e.id != entry.id).toList()
+      ..add(entry);
     list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     emit(state.copyWith(entries: list));
+    await discardDraft(draftKey ?? entry.id);
+    return synced;
   }
 
-  /// Removes right away (optimistic) and returns the entry so the UI can offer undo.
+  /// Removes right away (optimistic) and returns the entry so the UI can
+  /// offer undo. If the delete fails, the entry is put back and the error
+  /// is rethrown so the UI can say so.
   Future<JournalEntry?> delete(String id) async {
     final index = state.entries.indexWhere((e) => e.id == id);
     if (index == -1) return null;
@@ -130,7 +248,17 @@ class JournalCubit extends Cubit<JournalState> {
     emit(
       state.copyWith(entries: state.entries.where((e) => e.id != id).toList()),
     );
-    await _repository.delete(id);
+    try {
+      await _repository.delete(id);
+    } catch (_) {
+      if (!isClosed && !state.entries.any((e) => e.id == id)) {
+        final list = [...state.entries, removed]
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        emit(state.copyWith(entries: list));
+      }
+      rethrow;
+    }
+    await discardDraft(id);
     return removed;
   }
 
@@ -141,9 +269,51 @@ class JournalCubit extends Cubit<JournalState> {
     emit(state.copyWith(entries: const []));
   }
 
-  /// Forgets the previous user's entries (sign-out / data deletion).
+  /// Forgets the previous user's entries (sign-out / data deletion). Their
+  /// drafts stay on the device under their account until they return.
   void reset() => emit(const JournalState());
 
+  // ---------------------------------------------------------------- drafts
+  /// Whose drafts are in use; capture before signing someone out.
+  String? get draftUserId => _drafts?.currentUserId;
+
+  Future<void> loadDrafts() async {
+    final drafts = await _drafts?.all() ?? const <JournalDraft>[];
+    if (!isClosed) emit(state.copyWith(drafts: drafts));
+  }
+
+  Future<JournalDraft?> draft(String key) async => _drafts?.read(key);
+
+  /// Keeps [draft] on this device. Returns false when it could not be kept.
+  Future<bool> keepDraft(JournalDraft draft) async {
+    final store = _drafts;
+    if (store == null) return false;
+    final ok = await store.write(draft);
+    if (ok && !isClosed) {
+      final list = [draft, ...state.drafts.where((d) => d.key != draft.key)];
+      emit(state.copyWith(drafts: list));
+    }
+    return ok;
+  }
+
+  Future<void> discardDraft(String key) async {
+    await _drafts?.remove(key);
+    if (!isClosed && state.drafts.any((d) => d.key == key)) {
+      emit(
+        state.copyWith(
+          drafts: state.drafts.where((d) => d.key != key).toList(),
+        ),
+      );
+    }
+  }
+
+  /// Removes every draft of [userId] (default: the signed-in user).
+  Future<void> discardAllDrafts({String? userId}) async {
+    await _drafts?.clear(userId: userId);
+    if (!isClosed) emit(state.copyWith(drafts: const []));
+  }
+
+  // ---------------------------------------------------------------- filters
   void setQuery(String value) => emit(state.copyWith(query: value));
   void setMoodFilter(Mood? mood) => emit(
     mood == null
@@ -155,7 +325,27 @@ class JournalCubit extends Cubit<JournalState> {
         ? state.copyWith(clearCategory: true)
         : state.copyWith(categoryFilter: category),
   );
+  void setTagFilter(String? tag) => emit(
+    tag == null
+        ? state.copyWith(clearTag: true)
+        : state.copyWith(tagFilter: tag),
+  );
+  void setDateRange(JournalDateRange? range) => emit(
+    range == null
+        ? state.copyWith(clearDateRange: true)
+        : state.copyWith(dateRange: range),
+  );
   void setNewestFirst(bool value) => emit(state.copyWith(newestFirst: value));
-  void clearFilters() =>
-      emit(state.copyWith(query: '', clearMood: true, clearCategory: true));
+
+  /// Clears search and every filter, and restores newest-first order.
+  void clearFilters() => emit(
+    state.copyWith(
+      query: '',
+      clearMood: true,
+      clearCategory: true,
+      clearTag: true,
+      clearDateRange: true,
+      newestFirst: true,
+    ),
+  );
 }

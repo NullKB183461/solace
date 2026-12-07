@@ -192,6 +192,7 @@ class _DayCell extends StatelessWidget {
       selected: isSelected,
       label: semantics,
       excludeSemantics: true,
+      onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2.5),
         child: PressableScale(
@@ -270,7 +271,6 @@ class _NavButton extends StatelessWidget {
     return IconButton(
       tooltip: tooltip,
       onPressed: onTap,
-      visualDensity: VisualDensity.compact,
       icon: Icon(
         icon,
         color: onTap == null

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/core.dart';
 import '../../../data/data.dart';
 import '../../../shared/shared.dart';
+import '../../settings/cubit/settings_cubit.dart';
 import '../cubit/chat_cubit.dart';
 
 /// Opens the conversation history as a side panel that slides in from the
@@ -313,7 +314,10 @@ class _SessionTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        if (session.preview.isNotEmpty) ...[
+                        if (session.preview.isNotEmpty &&
+                            !context.select(
+                              (SettingsCubit c) => c.state.hidePreviews,
+                            )) ...[
                           const SizedBox(height: 2),
                           Text(
                             session.preview,

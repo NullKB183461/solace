@@ -12,6 +12,13 @@ enum Mood {
   final int score;
   final String blurb;
 
+  /// Display order everywhere moods are listed: heaviest to lightest, so
+  /// selectors, filters and legends read the same way.
+  static const scale = [stressed, low, okay, calm, joyful];
+
+  /// Spoken description, e.g. "Calm, peaceful and steady".
+  String get description => '$label, ${blurb.toLowerCase()}';
+
   /// Closest mood to an average score (e.g. 3.6 -> calm).
   static Mood fromScore(double score) {
     return Mood.values.reduce(

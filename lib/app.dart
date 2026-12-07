@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'core/core.dart';
 import 'core/di/app_dependencies.dart';
+import 'data/local/theme_preference.dart';
 import 'data/services/notification_service.dart';
 import 'features/ai_companion/cubit/chat_cubit.dart';
 import 'features/authentication/cubit/auth_cubit.dart';
@@ -22,9 +23,16 @@ import 'features/splash/splash_screen.dart';
 import 'shared/shared.dart';
 
 class SolaceApp extends StatelessWidget {
-  const SolaceApp({super.key, required this.dependencies});
+  const SolaceApp({
+    super.key,
+    required this.dependencies,
+    this.initialThemeMode = ThemeMode.system,
+  });
 
   final AppDependencies dependencies;
+
+  /// This device's last Appearance choice (see [ThemePreference]).
+  final ThemeMode initialThemeMode;
 
   @override
   Widget build(BuildContext context) {
@@ -32,10 +40,21 @@ class SolaceApp extends StatelessWidget {
       value: dependencies,
       child: MultiBlocProvider(
         providers: [
-          BlocProvider(create: (_) => SettingsCubit(dependencies.settings)),
+          BlocProvider(
+            create: (_) => SettingsCubit(
+              dependencies.settings,
+              initialThemeMode: initialThemeMode,
+              onThemeModeChanged: ThemePreference.save,
+            ),
+          ),
           BlocProvider(create: (_) => NavCubit()),
           BlocProvider(create: (_) => AuthCubit(dependencies.auth)),
-          BlocProvider(create: (_) => JournalCubit(dependencies.journal)),
+          BlocProvider(
+            create: (_) => JournalCubit(
+              dependencies.journal,
+              drafts: dependencies.journalDrafts,
+            ),
+          ),
           BlocProvider(create: (_) => MoodCubit(dependencies.mood)),
           BlocProvider(create: (_) => QuoteCubit(dependencies.quotes)),
           BlocProvider(create: (_) => InsightCubit(dependencies.insights)),
@@ -129,6 +148,7 @@ class _NotificationSyncState extends State<_NotificationSync>
           reminderTime: s.reminderTime,
           weeklySummary: s.weeklySummary,
           gentleNudges: s.gentleNudges,
+          hideDetails: s.hidePreviews,
         ),
         journals: journals,
         moods: moods,
@@ -147,7 +167,8 @@ class _NotificationSyncState extends State<_NotificationSync>
               a.dailyReminder != b.dailyReminder ||
               a.reminderTime != b.reminderTime ||
               a.weeklySummary != b.weeklySummary ||
-              a.gentleNudges != b.gentleNudges,
+              a.gentleNudges != b.gentleNudges ||
+              a.hidePreviews != b.hidePreviews,
           listener: (_, _) => _schedule(Duration.zero),
         ),
         BlocListener<AuthCubit, AuthState>(
@@ -197,6 +218,8 @@ class _SessionSync extends StatelessWidget {
           quote.load();
           settings.loadForUser();
         } else {
+          // The next person to sign in starts on Home.
+          context.read<NavCubit>().goTo(NavCubit.home);
           settings.signedOut();
           journal.reset();
           mood.reset();

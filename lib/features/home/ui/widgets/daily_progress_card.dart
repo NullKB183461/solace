@@ -74,9 +74,10 @@ class DailyProgressCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          streak == 0
-                              ? 'Start a streak today'
-                              : '$streak-day streak',
+                          // No pressure when there is no run of days.
+                          streak < 2
+                              ? 'Write whenever it feels right'
+                              : '$streak days in a row',
                           style: text.labelMedium,
                         ),
                       ],

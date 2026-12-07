@@ -5,10 +5,15 @@ import 'package:flutter/material.dart';
 import '../../core/core.dart';
 
 /// Frosted bottom sheet with a drag handle. Use instead of showModalBottomSheet.
+///
+/// Back, a downward drag or a tap outside closes it. A second tap that
+/// arrives while a sheet or screen is already opening is ignored, so
+/// sheets never stack.
 Future<T?> showSoftSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
 }) {
+  if (!AppRouter.isFrontmost(context)) return Future<T?>.value();
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,

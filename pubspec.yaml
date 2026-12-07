@@ -108,9 +108,16 @@ flutter_launcher_icons:
   adaptive_icon_background: "#FDF5E8"
   adaptive_icon_foreground: "assets/branding/launcher_foreground.png"
 
+# Launch screen before Flutter draws. Colours match the bottom of the app's
+# sky (SolacePalette.light/dark.skyBottom) so the hand-off to the Flutter
+# splash has no flash. Regenerate with: dart run flutter_native_splash:create
 flutter_native_splash:
   color: "#FDF5E8"
+  color_dark: "#2D2644"
   image: assets/branding/splash_icon.png
+  image_dark: assets/branding/splash_icon.png
   android_12:
     color: "#FDF5E8"
+    color_dark: "#2D2644"
     image: assets/branding/splash_icon.png
+    image_dark: assets/branding/splash_icon.png

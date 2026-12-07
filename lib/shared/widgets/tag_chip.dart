@@ -11,6 +11,7 @@ class TagChip extends StatelessWidget {
     this.selected = false,
     this.onTap,
     this.icon,
+    this.leading,
     this.small = false,
   });
 
@@ -18,6 +19,9 @@ class TagChip extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
   final IconData? icon;
+
+  /// Shown before the label instead of [icon] (for example a mood face).
+  final Widget? leading;
   final bool small;
 
   @override
@@ -41,7 +45,10 @@ class TagChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
+          if (leading != null) ...[
+            leading!,
+            const SizedBox(width: 6),
+          ] else if (icon != null) ...[
             Icon(icon, size: small ? 13 : 16, color: fg),
             const SizedBox(width: 6),
           ],

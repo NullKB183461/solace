@@ -6,7 +6,9 @@ import '../../../../core/core.dart';
 import '../../../../data/data.dart';
 import '../../../../shared/shared.dart';
 
-/// Seven bars (one per day). Each bar rises to the day's average mood.
+/// Seven bars (one per day). Each bar rises to the day's average mood and,
+/// in the full size, is topped with that mood's face so it never relies on
+/// colour alone. Each day is described for screen readers.
 class MoodWeekBars extends StatelessWidget {
   const MoodWeekBars({
     super.key,
@@ -24,7 +26,9 @@ class MoodWeekBars extends StatelessWidget {
     final p = context.palette;
     final maxHeight = compact ? 46.0 : 120.0;
     final barWidth = compact ? 12.0 : 26.0;
+    final faceSize = compact ? 0.0 : 20.0;
     final today = DateTime.now();
+    final still = MediaQuery.disableAnimationsOf(context);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -36,53 +40,79 @@ class MoodWeekBars extends StatelessWidget {
                 final day = start.add(Duration(days: i));
                 final isToday = AppDates.isSameDay(day, today);
                 final score = scores[i];
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      height: maxHeight,
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: score == null
-                            ? Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: p.border,
-                                ),
-                              )
-                            : TweenAnimationBuilder<double>(
-                                tween: Tween<double>(begin: 0, end: score / 5),
-                                duration: Duration(milliseconds: 600 + i * 70),
-                                curve: Curves.easeOutCubic,
-                                builder: (context, v, _) => Container(
-                                  width: barWidth,
-                                  height: math.max(8.0, maxHeight * v),
+                final mood = score == null ? null : Mood.fromScore(score);
+                return Semantics(
+                  label:
+                      '${AppDates.fullDate(day)}${isToday ? ', today' : ''}: '
+                      '${mood?.label ?? 'no check-in'}',
+                  excludeSemantics: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        height: maxHeight + faceSize,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: score == null
+                              ? Container(
+                                  width: 6,
+                                  height: 6,
                                   decoration: BoxDecoration(
-                                    color: moodColor(Mood.fromScore(score)),
-                                    borderRadius: BorderRadius.circular(
-                                      barWidth,
-                                    ),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.5,
+                                    shape: BoxShape.circle,
+                                    color: p.border,
+                                  ),
+                                )
+                              : TweenAnimationBuilder<double>(
+                                  tween: Tween<double>(
+                                    begin: 0,
+                                    end: score / 5,
+                                  ),
+                                  duration: still
+                                      ? Duration.zero
+                                      : Duration(milliseconds: 600 + i * 70),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, v, _) => Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (!compact) ...[
+                                        MoodFace(
+                                          mood: mood!,
+                                          size: faceSize - 2,
+                                        ),
+                                        const SizedBox(height: 2),
+                                      ],
+                                      Container(
+                                        width: barWidth,
+                                        height: math.max(8.0, maxHeight * v),
+                                        decoration: BoxDecoration(
+                                          color: moodColor(mood!),
+                                          borderRadius: BorderRadius.circular(
+                                            barWidth,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.5,
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ),
                                 ),
-                              ),
+                        ),
                       ),
-                    ),
-                    SizedBox(height: compact ? 6 : 8),
-                    Text(
-                      AppDates.initial(day),
-                      style: context.text.labelSmall?.copyWith(
-                        color: isToday ? p.textPrimary : p.textSecondary,
-                        fontWeight: isToday ? FontWeight.w800 : FontWeight.w600,
+                      SizedBox(height: compact ? 6 : 8),
+                      Text(
+                        AppDates.initial(day),
+                        style: context.text.labelSmall?.copyWith(
+                          color: isToday ? p.textPrimary : p.textSecondary,
+                          fontWeight: isToday
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 );
               },
             ),
@@ -92,7 +122,8 @@ class MoodWeekBars extends StatelessWidget {
   }
 }
 
-/// Smooth line through the days that have a check-in.
+/// Smooth line through the days that have a check-in. The left axis shows
+/// the Stressed, Okay and Joyful faces so the height reads without colour.
 class MoodTrendChart extends StatelessWidget {
   const MoodTrendChart({super.key, required this.values, required this.start});
 
@@ -104,38 +135,81 @@ class MoodTrendChart extends StatelessWidget {
     final p = context.palette;
     final mid = start.add(Duration(days: values.length ~/ 2));
     final end = start.add(Duration(days: values.length - 1));
-    return Column(
-      children: [
-        SizedBox(
-          height: 150,
-          child: TweenAnimationBuilder<double>(
-            key: ValueKey(values.length),
-            tween: Tween<double>(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 1100),
-            curve: Curves.easeOutCubic,
-            builder: (context, t, _) => CustomPaint(
-              size: Size.infinite,
-              painter: _TrendPainter(
-                values: values,
-                progress: t,
-                line: p.primary,
-                grid: p.border,
-                fillTop: p.primary.withValues(alpha: 0.26),
-                dotFill: p.surface,
-              ),
+    final still = MediaQuery.disableAnimationsOf(context);
+    final logged = values.whereType<double>().length;
+    const height = 150.0;
+    const axis = 24.0;
+    return Semantics(
+      label:
+          'Mood line from ${AppDates.shortDate(start)} to '
+          '${AppDates.shortDate(end)}, $logged '
+          '${logged == 1 ? 'check-in' : 'check-ins'}. Higher means lighter.',
+      excludeSemantics: true,
+      child: Column(
+        children: [
+          SizedBox(
+            height: height,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: axis,
+                  child: Stack(
+                    children: [
+                      for (final m in const [
+                        Mood.joyful,
+                        Mood.okay,
+                        Mood.stressed,
+                      ])
+                        Positioned(
+                          left: 0,
+                          top:
+                              _TrendPainter.yFor(m.score.toDouble(), height) -
+                              9,
+                          child: MoodFace(mood: m, size: 18),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey(values.length),
+                    tween: Tween<double>(begin: 0, end: 1),
+                    duration: still
+                        ? Duration.zero
+                        : const Duration(milliseconds: 1100),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, t, _) => CustomPaint(
+                      size: Size.infinite,
+                      painter: _TrendPainter(
+                        values: values,
+                        progress: t,
+                        line: p.primary,
+                        grid: p.border,
+                        fillTop: p.primary.withValues(alpha: 0.26),
+                        dotFill: p.surface,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(AppDates.shortDate(start), style: context.text.labelSmall),
-            Text(AppDates.shortDate(mid), style: context.text.labelSmall),
-            Text(AppDates.shortDate(end), style: context.text.labelSmall),
-          ],
-        ),
-      ],
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(left: axis + 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(AppDates.shortDate(start), style: context.text.labelSmall),
+                Text(AppDates.shortDate(mid), style: context.text.labelSmall),
+                Text(AppDates.shortDate(end), style: context.text.labelSmall),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -154,11 +228,15 @@ class _TrendPainter extends CustomPainter {
   final double progress;
   final Color line, grid, fillTop, dotFill;
 
+  /// Vertical position of a mood score (1..5) in a chart [h] tall.
+  static double yFor(double score, double h) =>
+      h - ((score - 1) / 4) * h * 0.82 - h * 0.09;
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    double yFor(double score) => h - ((score - 1) / 4) * h * 0.82 - h * 0.09;
+    double yFor(double score) => _TrendPainter.yFor(score, h);
 
     final gridPaint = Paint()
       ..color = grid
@@ -229,5 +307,9 @@ class _TrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TrendPainter old) =>
-      old.progress != progress || old.values != values || old.line != line;
+      old.progress != progress ||
+      old.values != values ||
+      old.line != line ||
+      old.grid != grid ||
+      old.dotFill != dotFill;
 }

@@ -10,12 +10,17 @@ class ScreenScaffold extends StatelessWidget {
     required this.title,
     required this.child,
     this.subtitle,
+    this.subtitleWidget,
     this.actions = const [],
     this.onBack,
   });
 
   final String title;
   final String? subtitle;
+
+  /// Replaces [subtitle] when the line needs more than text (for example a
+  /// live save status).
+  final Widget? subtitleWidget;
   final Widget child;
   final List<Widget> actions;
   final VoidCallback? onBack;
@@ -52,7 +57,9 @@ class ScreenScaffold extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        if (subtitle != null)
+                        if (subtitleWidget != null)
+                          subtitleWidget!
+                        else if (subtitle != null)
                           Text(subtitle!, style: context.text.bodySmall),
                       ],
                     ),

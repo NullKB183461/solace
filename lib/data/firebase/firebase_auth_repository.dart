@@ -2,7 +2,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'dart:async';
+
 import '../../core/backend/backend_callable.dart';
+import '../local/signed_out_cleanup.dart';
 import '../models/app_user.dart';
 import '../repositories/auth_repository.dart';
 import 'firebase_session.dart';
@@ -125,33 +128,96 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> signOut() => _auth.signOut();
+  Future<void> signOut() async {
+    // This device keeps a copy of the user's data for offline use; it is
+    // cleared the next time the app starts with nobody signed in.
+    await SignedOutCleanup.schedule();
+    await _auth.signOut();
+  }
 
   @override
-  Future<void> deleteAccount() async {
+  Future<bool> waitForSync({
+    Duration timeout = const Duration(seconds: 3),
+  }) async {
+    try {
+      await _session.db.waitForPendingWrites().timeout(timeout);
+      return true;
+    } on TimeoutException {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> confirmPassword(String password) async {
     final user = _auth.currentUser;
-    if (user == null) throw const AuthException('You are signed out.');
-    // Firebase only deletes accounts after a recent sign-in. Check first so
-    // we never wipe data and then fail to remove the account.
-    final lastSignIn = user.metadata.lastSignInTime;
-    if (lastSignIn == null ||
-        DateTime.now().difference(lastSignIn) > const Duration(minutes: 4)) {
-      throw const AuthException(
-        'For your security, please sign out and sign back in, then delete your account.',
-      );
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw const AuthException('You are signed out.');
     }
     try {
-      await _functions.backendCallable('deleteMyData').call<Object?>({
-        'scope': 'account',
-      });
-      await user.delete();
-    } on FirebaseFunctionsException {
-      throw const AuthException(
-        "We couldn't delete your data. Check your connection and try again.",
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: email, password: password),
       );
+      // The backend checks how recent the sign-in is: send it a fresh token.
+      await user.getIdToken(true);
     } on FirebaseAuthException catch (e) {
+      if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
+        throw const AuthException('That password is incorrect.');
+      }
       throw AuthException(_message(e));
     }
+  }
+
+  @override
+  Future<void> deleteAccount({required String password}) async {
+    await confirmPassword(password);
+    final user = _auth.currentUser!;
+    final db = _session.db;
+    // Hold back changes still waiting to sync, so none can land after the
+    // data is deleted; they are discarded with this device's copy.
+    await db.disableNetwork();
+    Object? result;
+    try {
+      result = (await _functions
+              .backendCallable(
+                'deleteMyData',
+                options: HttpsCallableOptions(
+                  timeout: const Duration(minutes: 5),
+                ),
+              )
+              .call<Object?>({'scope': 'account'}))
+          .data;
+    } on FirebaseFunctionsException catch (e) {
+      await db.enableNetwork();
+      throw AuthException(
+        e.code == 'permission-denied'
+            ? 'For your security, please confirm your password and try again.'
+            : e.code == 'internal' && e.message != null
+            ? e.message!
+            : "We couldn't delete your account. Check your connection and try again.",
+      );
+    }
+    // The backend removes the sign-in account after the data. An older
+    // backend leaves that to the app.
+    final accountDeleted =
+        result is Map && result['accountDeleted'] == true;
+    if (!accountDeleted) {
+      try {
+        await user.delete();
+      } on FirebaseAuthException catch (e) {
+        if (e.code != 'user-not-found' && e.code != 'user-token-expired') {
+          await db.enableNetwork();
+          throw AuthException(_message(e));
+        }
+      }
+    }
+    await SignedOutCleanup.schedule();
+    try {
+      await _auth.signOut();
+    } on FirebaseAuthException {
+      // Already gone with the account.
+    }
+    await db.enableNetwork();
   }
 
   /// Loads users/{uid}, creating it on first sign-in, and keeps the UTC

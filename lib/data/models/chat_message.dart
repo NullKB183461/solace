@@ -10,6 +10,7 @@ class ChatMessage {
     required this.sentAt,
     this.index = -1,
     this.status = MessageStatus.sent,
+    this.crisis = false,
   });
 
   final String id;
@@ -21,6 +22,10 @@ class ChatMessage {
   final int index;
   final MessageStatus status;
 
+  /// A reply the backend wrote with crisis guidance (the user's message may
+  /// have signalled risk). The app then keeps support resources in view.
+  final bool crisis;
+
   ChatMessage copyWith({MessageStatus? status}) => ChatMessage(
     id: id,
     text: text,
@@ -28,6 +33,7 @@ class ChatMessage {
     sentAt: sentAt,
     index: index,
     status: status ?? this.status,
+    crisis: crisis,
   );
 }
 

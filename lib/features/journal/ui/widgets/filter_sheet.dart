@@ -6,9 +6,27 @@ import '../../../../data/data.dart';
 import '../../../../shared/shared.dart';
 import '../../cubit/journal_cubit.dart';
 
-/// Mood, category and sort-order filters for the journal list.
+/// Mood, category, tag, date and sort-order filters for the journal list.
+/// Changes apply immediately; the list behind updates as you choose.
 class JournalFilterSheet extends StatelessWidget {
   const JournalFilterSheet({super.key});
+
+  Future<void> _pickRange(BuildContext context, JournalState s) async {
+    final cubit = context.read<JournalCubit>();
+    final now = DateTime.now();
+    final current = s.dateRange;
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: now,
+      initialDateRange: current == null
+          ? null
+          : DateTimeRange(start: current.start, end: current.last),
+      helpText: 'Show entries between',
+    );
+    if (picked == null) return;
+    cubit.setDateRange(JournalDateRange.days(picked.start, picked.end));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,6 +36,32 @@ class JournalFilterSheet extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
       child: BlocBuilder<JournalCubit, JournalState>(
         builder: (context, s) {
+          final tags = s.usedTags;
+          final range = s.dateRange;
+          bool isPreset(int days) => range?.presetDays == days;
+          final custom = range != null && range.presetDays == null;
+
+          Widget choice(
+            String label, {
+            required bool selected,
+            required VoidCallback onTap,
+            IconData? icon,
+            Widget? leading,
+          }) => Semantics(
+            selected: selected,
+            button: true,
+            label: label,
+            excludeSemantics: true,
+            onTap: onTap,
+            child: TagChip(
+              label: label,
+              selected: selected,
+              icon: icon,
+              leading: leading,
+              onTap: onTap,
+            ),
+          );
+
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -29,15 +73,16 @@ class JournalFilterSheet extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  TagChip(
-                    label: 'Any',
+                  choice(
+                    'Any mood',
                     selected: s.moodFilter == null,
                     onTap: () => cubit.setMoodFilter(null),
                   ),
-                  for (final mood in Mood.values)
-                    TagChip(
-                      label: mood.label,
+                  for (final mood in Mood.scale)
+                    choice(
+                      mood.label,
                       selected: s.moodFilter == mood,
+                      leading: MoodFace(mood: mood, size: 20),
                       onTap: () => cubit.setMoodFilter(
                         s.moodFilter == mood ? null : mood,
                       ),
@@ -51,14 +96,14 @@ class JournalFilterSheet extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  TagChip(
-                    label: 'All',
+                  choice(
+                    'All',
                     selected: s.categoryFilter == null,
                     onTap: () => cubit.setCategoryFilter(null),
                   ),
                   for (final c in AppContent.journalCategories)
-                    TagChip(
-                      label: c,
+                    choice(
+                      c,
                       selected: s.categoryFilter == c,
                       onTap: () => cubit.setCategoryFilter(
                         s.categoryFilter == c ? null : c,
@@ -66,20 +111,78 @@ class JournalFilterSheet extends StatelessWidget {
                     ),
                 ],
               ),
+              if (tags.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                Text('Tag', style: text.labelMedium),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    choice(
+                      'Any tag',
+                      selected: s.tagFilter == null,
+                      onTap: () => cubit.setTagFilter(null),
+                    ),
+                    for (final t in tags.take(12))
+                      choice(
+                        '#$t',
+                        selected: s.tagFilter == t,
+                        onTap: () =>
+                            cubit.setTagFilter(s.tagFilter == t ? null : t),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 20),
+              Text('Date', style: text.labelMedium),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  choice(
+                    'Any time',
+                    selected: range == null,
+                    onTap: () => cubit.setDateRange(null),
+                  ),
+                  choice(
+                    'Last 7 days',
+                    selected: isPreset(7),
+                    onTap: () => cubit.setDateRange(
+                      isPreset(7) ? null : JournalDateRange.lastDays(7),
+                    ),
+                  ),
+                  choice(
+                    'Last 30 days',
+                    selected: isPreset(30),
+                    onTap: () => cubit.setDateRange(
+                      isPreset(30) ? null : JournalDateRange.lastDays(30),
+                    ),
+                  ),
+                  choice(
+                    custom ? range.label : 'Pick dates…',
+                    icon: Icons.date_range_rounded,
+                    selected: custom,
+                    onTap: () => _pickRange(context, s),
+                  ),
+                ],
+              ),
               const SizedBox(height: 20),
               Text('Sort by', style: text.labelMedium),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
-                  TagChip(
-                    label: 'Newest first',
+                  choice(
+                    'Newest first',
                     icon: Icons.arrow_downward_rounded,
                     selected: s.newestFirst,
                     onTap: () => cubit.setNewestFirst(true),
                   ),
-                  TagChip(
-                    label: 'Oldest first',
+                  choice(
+                    'Oldest first',
                     icon: Icons.arrow_upward_rounded,
                     selected: !s.newestFirst,
                     onTap: () => cubit.setNewestFirst(false),
@@ -91,21 +194,18 @@ class JournalFilterSheet extends StatelessWidget {
                 children: [
                   Expanded(
                     child: AppButton(
-                      label: 'Clear all',
+                      label: 'Reset all',
                       variant: AppButtonVariant.outline,
                       compact: true,
-                      onPressed: s.hasFilters || !s.newestFirst
-                          ? () {
-                              cubit.clearFilters();
-                              cubit.setNewestFirst(true);
-                            }
-                          : null,
+                      onPressed: s.hasAdjustments ? cubit.clearFilters : null,
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: AppButton(
-                      label: 'Show ${s.visible.length}',
+                      label: s.visible.length == 1
+                          ? 'Show 1 entry'
+                          : 'Show ${s.visible.length} entries',
                       compact: true,
                       onPressed: () => Navigator.of(context).pop(),
                     ),

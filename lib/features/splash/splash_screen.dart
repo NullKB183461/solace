@@ -9,13 +9,75 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/routing/soft_page_route.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/utils/color_utils.dart';
 import '../../shared/illustrations/shapes.dart';
+
+// ---------------------------------------------------------------------------
+// Colours for light and dark. The sky matches the app's own background
+// (SolacePalette) and the native launch screen, so start-up has no flash.
+// ---------------------------------------------------------------------------
+
+@immutable
+class _SplashLook {
+  const _SplashLook({
+    required this.skyTop,
+    required this.skyBottom,
+    required this.cloudTop,
+    required this.cloudBottom,
+    required this.cloudStrength,
+    required this.starColors,
+    required this.dotColors,
+    required this.haloStrength,
+    required this.title,
+    required this.tagline,
+    required this.dots,
+  });
+
+  final Color skyTop, skyBottom;
+  final Color cloudTop, cloudBottom;
+
+  /// Multiplies cloud opacity: soft white clouds by day, faint lilac mist
+  /// at night.
+  final double cloudStrength;
+  final List<Color> starColors, dotColors;
+
+  /// Multiplies the glow around the logo, so it stays gentle on a dark sky.
+  final double haloStrength;
+  final Color title, tagline, dots;
+
+  static final light = _SplashLook(
+    skyTop: SolacePalette.light.skyTop,
+    skyBottom: SolacePalette.light.skyBottom,
+    cloudTop: Colors.white,
+    cloudBottom: SolaceColors.lavender,
+    cloudStrength: 1,
+    starColors: const [SolaceColors.moonGlow, SolaceColors.softGold],
+    dotColors: const [SolaceColors.softGold, SolaceColors.sage],
+    haloStrength: 1,
+    title: SolaceColors.deepOlive,
+    tagline: SolaceColors.tagline,
+    dots: SolaceColors.moss,
+  );
+
+  static final dark = _SplashLook(
+    skyTop: SolacePalette.dark.skyTop,
+    skyBottom: SolacePalette.dark.skyBottom,
+    cloudTop: SolaceColors.lavender,
+    cloudBottom: SolaceColors.lilac,
+    cloudStrength: 0.22,
+    starColors: const [SolaceColors.moonGlow, SolaceColors.softGold],
+    dotColors: const [SolaceColors.moonGlow, SolaceColors.lilac],
+    haloStrength: 0.4,
+    title: SolacePalette.dark.textPrimary,
+    tagline: SolacePalette.dark.textSecondary,
+    dots: SolacePalette.dark.primary,
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Screen
@@ -107,19 +169,6 @@ class _SplashScreenState extends State<SplashScreen>
   CurvedAnimation? _exitCurve;
 
   @override
-  void initState() {
-    super.initState();
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        systemNavigationBarColor: SolaceColors.cream,
-        systemNavigationBarIconBrightness: Brightness.dark,
-      ),
-    );
-  }
-
-  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
@@ -187,16 +236,20 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Status and navigation bar icons follow the theme through the app's
+    // root AnnotatedRegion (app.dart), which covers this screen too.
+    final look = context.palette.isDark ? _SplashLook.dark : _SplashLook.light;
     return Scaffold(
       body: FadeTransition(
         opacity: _exit,
         child: Container(
-          decoration: const BoxDecoration(
+          key: const ValueKey('splash-sky'),
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [SolaceColors.lavender, SolaceColors.cream],
-              stops: [0.0, 0.8],
+              colors: [look.skyTop, look.skyBottom],
+              stops: const [0.0, 0.8],
             ),
           ),
           child: Stack(
@@ -208,6 +261,7 @@ class _SplashScreenState extends State<SplashScreen>
                     stars: _stars,
                     clock: _clock,
                     intro: _intro,
+                    look: look,
                   ),
                 ),
               ),
@@ -217,6 +271,7 @@ class _SplashScreenState extends State<SplashScreen>
                     clouds: _backClouds,
                     clock: _clock,
                     reveal: _sky,
+                    look: look,
                   ),
                 ),
               ),
@@ -235,6 +290,7 @@ class _SplashScreenState extends State<SplashScreen>
                             bubble: _bubble,
                             moon: _moon,
                             clock: _clock,
+                            look: look,
                           ),
                         ),
                       ),
@@ -253,7 +309,7 @@ class _SplashScreenState extends State<SplashScreen>
                                     fontSize: 44,
                                     fontWeight: FontWeight.w300,
                                     letterSpacing: 6,
-                                    color: SolaceColors.deepOlive,
+                                    color: look.title,
                                   ),
                                 ),
                               ),
@@ -267,7 +323,7 @@ class _SplashScreenState extends State<SplashScreen>
                                   fontStyle: FontStyle.italic,
                                   letterSpacing: 0.3,
                                   height: 1.4,
-                                  color: SolaceColors.tagline,
+                                  color: look.tagline,
                                 ),
                               ),
                             ],
@@ -287,6 +343,7 @@ class _SplashScreenState extends State<SplashScreen>
                     clouds: _frontClouds,
                     clock: _clock,
                     reveal: _sky,
+                    look: look,
                   ),
                 ),
               ),
@@ -303,7 +360,7 @@ class _SplashScreenState extends State<SplashScreen>
                     child: Center(
                       child: FadeTransition(
                         opacity: _text,
-                        child: const _TypingDots(),
+                        child: _TypingDots(color: look.dots),
                       ),
                     ),
                   ),
@@ -345,11 +402,13 @@ class _CloudsPainter extends CustomPainter {
     required this.clouds,
     required this.clock,
     required this.reveal,
+    required this.look,
   }) : super(repaint: Listenable.merge([clock, reveal]));
 
   final List<_Cloud> clouds;
   final Animation<double> clock;
   final Animation<double> reveal;
+  final _SplashLook look;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -358,7 +417,7 @@ class _CloudsPainter extends CustomPainter {
       final travel = size.width + c.width;
       final x = ((c.offset * travel + t * c.speed) % travel) - c.width;
       final y = size.height * c.y + math.sin(t * 0.35 + c.offset * 6) * c.bob;
-      final a = c.opacity * reveal.value;
+      final a = c.opacity * reveal.value * look.cloudStrength;
       final h = c.width * 0.46;
 
       canvas.save();
@@ -369,10 +428,7 @@ class _CloudsPainter extends CustomPainter {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              tint(Colors.white, a),
-              tint(SolaceColors.lavender, a * 0.9),
-            ],
+            colors: [tint(look.cloudTop, a), tint(look.cloudBottom, a * 0.9)],
           ).createShader(Rect.fromLTWH(0, 0, c.width, h)),
       );
       canvas.restore();
@@ -380,7 +436,8 @@ class _CloudsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CloudsPainter old) => old.clouds != clouds;
+  bool shouldRepaint(_CloudsPainter old) =>
+      old.clouds != clouds || old.look != look;
 }
 
 // ---------------------------------------------------------------------------
@@ -398,7 +455,7 @@ class _Star {
     required this.phase,
     required this.speed,
     required this.delay,
-    required this.color,
+    required this.tone,
   });
 
   final _StarKind kind;
@@ -407,12 +464,11 @@ class _Star {
   final double phase; // twinkle offset
   final double speed; // twinkle rate
   final double delay; // 0..1, when it appears during the intro
-  final Color color;
+  final int tone; // which of the theme's two star (or dot) colours
 }
 
 List<_Star> _makeStars() {
   final rnd = math.Random(11); // fixed seed: same sky every launch
-  final colors = [SolaceColors.moonGlow, SolaceColors.softGold];
   final out = <_Star>[];
 
   while (out.length < 30) {
@@ -424,7 +480,7 @@ List<_Star> _makeStars() {
     final roll = rnd.nextDouble();
     _StarKind kind;
     double size;
-    Color color = colors[rnd.nextInt(2)];
+    var tone = rnd.nextInt(2);
     if (out.length < 2) {
       kind = _StarKind.crescent;
       size = 7 + rnd.nextDouble() * 3;
@@ -434,7 +490,7 @@ List<_Star> _makeStars() {
     } else {
       kind = _StarKind.dot;
       size = 1.1 + rnd.nextDouble() * 1.4;
-      color = rnd.nextBool() ? SolaceColors.softGold : SolaceColors.sage;
+      tone = rnd.nextBool() ? 0 : 1;
     }
 
     out.add(
@@ -446,7 +502,7 @@ List<_Star> _makeStars() {
         phase: rnd.nextDouble() * math.pi * 2,
         speed: 0.6 + rnd.nextDouble() * 1.0,
         delay: rnd.nextDouble(),
-        color: color,
+        tone: tone,
       ),
     );
   }
@@ -454,12 +510,17 @@ List<_Star> _makeStars() {
 }
 
 class _StarsPainter extends CustomPainter {
-  _StarsPainter({required this.stars, required this.clock, required this.intro})
-    : super(repaint: Listenable.merge([clock, intro]));
+  _StarsPainter({
+    required this.stars,
+    required this.clock,
+    required this.intro,
+    required this.look,
+  }) : super(repaint: Listenable.merge([clock, intro]));
 
   final List<_Star> stars;
   final Animation<double> clock;
   final Animation<double> intro;
+  final _SplashLook look;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -476,24 +537,27 @@ class _StarsPainter extends CustomPainter {
         s.y * size.height + math.sin(t * 0.35 + s.phase) * 4,
       );
 
+      final color = s.kind == _StarKind.dot
+          ? look.dotColors[s.tone]
+          : look.starColors[s.tone];
       if (s.kind == _StarKind.sparkle) {
         final r = s.size * (0.82 + 0.28 * tw);
         canvas.drawCircle(
           pos,
           r * 1.5,
           Paint()
-            ..color = tint(s.color, alpha * 0.35)
+            ..color = tint(color, alpha * 0.35)
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
         );
         canvas.drawPath(
           sparklePath(pos, r),
-          Paint()..color = tint(s.color, alpha),
+          Paint()..color = tint(color, alpha),
         );
       } else if (s.kind == _StarKind.dot) {
         canvas.drawCircle(
           pos,
           s.size,
-          Paint()..color = tint(s.color, alpha * 0.8),
+          Paint()..color = tint(color, alpha * 0.8),
         );
       } else {
         canvas.save();
@@ -516,7 +580,8 @@ class _StarsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_StarsPainter old) => old.stars != stars;
+  bool shouldRepaint(_StarsPainter old) =>
+      old.stars != stars || old.look != look;
 }
 
 // ---------------------------------------------------------------------------
@@ -524,12 +589,17 @@ class _StarsPainter extends CustomPainter {
 // ---------------------------------------------------------------------------
 
 class _LogoPainter extends CustomPainter {
-  _LogoPainter({required this.bubble, required this.moon, required this.clock})
-    : super(repaint: Listenable.merge([bubble, moon, clock]));
+  _LogoPainter({
+    required this.bubble,
+    required this.moon,
+    required this.clock,
+    required this.look,
+  }) : super(repaint: Listenable.merge([bubble, moon, clock]));
 
   final Animation<double> bubble; // bubble rises in
   final Animation<double> moon; // crescent turns into place
   final Animation<double> clock;
+  final _SplashLook look;
 
   Path _bubblePath(Offset c, double r) {
     final circle = Path()..addOval(Rect.fromCircle(center: c, radius: r));
@@ -576,7 +646,10 @@ class _LogoPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            tint(SolaceColors.moonGlow, 0.95 * bubbleT * (0.7 + 0.3 * breathe)),
+            tint(
+              SolaceColors.moonGlow,
+              0.95 * look.haloStrength * bubbleT * (0.7 + 0.3 * breathe),
+            ),
             tint(SolaceColors.moonGlow, 0),
           ],
         ).createShader(Rect.fromCircle(center: c, radius: outerR)),
@@ -588,7 +661,10 @@ class _LogoPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            tint(SolaceColors.softGold, 0.40 * bubbleT * (0.6 + 0.4 * breathe)),
+            tint(
+              SolaceColors.softGold,
+              0.40 * look.haloStrength * bubbleT * (0.6 + 0.4 * breathe),
+            ),
             tint(SolaceColors.softGold, 0),
           ],
         ).createShader(Rect.fromCircle(center: c, radius: innerR)),
@@ -634,7 +710,7 @@ class _LogoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LogoPainter old) => false;
+  bool shouldRepaint(_LogoPainter old) => old.look != look;
 }
 
 // ---------------------------------------------------------------------------
@@ -642,7 +718,9 @@ class _LogoPainter extends CustomPainter {
 // ---------------------------------------------------------------------------
 
 class _TypingDots extends StatefulWidget {
-  const _TypingDots();
+  const _TypingDots({required this.color});
+
+  final Color color;
 
   @override
   State<_TypingDots> createState() => _TypingDotsState();
@@ -683,7 +761,7 @@ class _TypingDotsState extends State<_TypingDots>
                   height: 7,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: tint(SolaceColors.moss, 0.25 + 0.75 * pulse),
+                    color: tint(widget.color, 0.25 + 0.75 * pulse),
                   ),
                 ),
               ),

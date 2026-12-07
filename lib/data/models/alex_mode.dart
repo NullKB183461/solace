@@ -9,7 +9,7 @@ enum AlexMode {
   psychologist(
     'psychologist',
     'Psychologist-inspired',
-    'Calm and reflective, with structured, evidence-informed support.',
+    'Calm and reflective, with structured, evidence-informed ideas. Not therapy.',
   );
 
   const AlexMode(this.wire, this.label, this.blurb);

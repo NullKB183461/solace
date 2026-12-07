@@ -97,6 +97,10 @@ npm run server:emulators      # http://localhost:8787/api, keys from the root .e
 flutter run --dart-define=USE_FIREBASE_EMULATORS=true --dart-define=API_BASE_URL=http://10.0.2.2:8787
 ```
 
+To check that users can't reach each other's data (rules and API), run
+`npm run test:isolation`. It starts the emulators itself and makes no AI
+calls. See `../docs/data-protection.md`.
+
 To trigger the analysis by hand:
 `curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:8787/api/tick`
 (set `CRON_SECRET` in the environment first).
@@ -120,4 +124,7 @@ To trigger the analysis by hand:
 - **Groq free tier** rate-limits per minute. Replies and memory extraction
   share `GROQ_ALEX_API_KEY`; 429s are retried, but heavy use will slow down.
 - **Spark Firestore**: 50k reads, 20k writes, 20k deletes per day.
-- No per-user rate limit on the API (same as the Cloud Functions version).
+- **Alex message limits** (per user, both hosts): 8 messages a minute and
+  200 a day (`limits` in `src/config.ts`). Messages that may signal a crisis
+  skip the per-minute limit and get 25 extra a day. Other endpoints have no
+  per-user rate limit.
