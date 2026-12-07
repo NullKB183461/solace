@@ -16,8 +16,10 @@ import 'nav_cubit.dart';
 import 'widgets/floating_alex_button.dart';
 import 'widgets/nav_bar.dart';
 import 'widgets/shell_navigation_scope.dart';
+import 'widgets/tab_pager.dart';
 
-/// Tabs + floating glass navigation bar.
+/// Tabs (swipe between them, see [TabPager]) + floating glass navigation
+/// bar.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -29,13 +31,14 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   StreamSubscription<NotificationTarget>? _taps;
+  late final PageController _pages;
 
   @override
   void initState() {
     super.initState();
+    _pages = PageController(initialPage: context.read<NavCubit>().state);
     WidgetsBinding.instance.addObserver(this);
     final notifications = context.read<AppDependencies>().notifications;
     _taps = notifications.taps.listen(_open);
@@ -71,17 +74,7 @@ class _MainShellState extends State<MainShell>
     }
   }
 
-  late final AnimationController _fade = AnimationController(
-    vsync: this,
-    duration: AppMotion.medium,
-    value: 1,
-  );
-  late final Animation<double> _opacity = Tween<double>(
-    begin: 0.3,
-    end: 1,
-  ).animate(CurvedAnimation(parent: _fade, curve: Curves.easeOut));
-
-  static const _pages = <Widget>[
+  static const _sections = <Widget>[
     HomeScreen(),
     JournalListScreen(),
     MoodScreen(),
@@ -93,18 +86,23 @@ class _MainShellState extends State<MainShell>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _taps?.cancel();
-    _fade.dispose();
+    _pages.dispose();
     super.dispose();
+  }
+
+  /// How much of Home is on screen (1 on Home, 0 one tab away), so the Alex
+  /// shortcut fades out with Home as it's swiped away.
+  double _homeVisibility(int index) {
+    final page = _pages.hasClients && _pages.position.haveDimensions
+        ? _pages.page ?? index.toDouble()
+        : index.toDouble();
+    return (1 - (page - NavCubit.home).abs()).clamp(0.0, 1.0);
   }
 
   @override
   Widget build(BuildContext context) {
     final keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
-    return BlocConsumer<NavCubit, int>(
-      listener: (context, _) {
-        if (MediaQuery.disableAnimationsOf(context)) return;
-        _fade.forward(from: 0);
-      },
+    return BlocBuilder<NavCubit, int>(
       builder: (context, index) {
         final showAlex = index == NavCubit.home && !keyboardOpen;
         return ShellNavigationScope(
@@ -112,25 +110,35 @@ class _MainShellState extends State<MainShell>
             resizeToAvoidBottomInset: false,
             body: Stack(
               children: [
-                FadeTransition(
-                  opacity: _opacity,
-                  child: IndexedStack(index: index, children: _pages),
+                TabPager(
+                  controller: _pages,
+                  // No swiping while typing: the keyboard is up and the
+                  // drag is more likely meant for the text.
+                  swipeEnabled: !keyboardOpen,
+                  pages: _sections,
                 ),
                 // Floating shortcut to Alex, on Home only.
                 Positioned.fill(
                   child: IgnorePointer(
                     ignoring: !showAlex,
-                    child: AnimatedOpacity(
-                      opacity: showAlex ? 1 : 0,
-                      duration: AppMotion.medium,
-                      curve: AppMotion.smooth,
-                      child: FloatingAlexButton(
-                        active: showAlex,
-                        bottomReserved:
-                            MediaQuery.of(context).padding.bottom +
-                            MainShell.navBarReserve,
-                        onPressed: () =>
-                            context.read<NavCubit>().goTo(NavCubit.companion),
+                    child: AnimatedBuilder(
+                      animation: _pages,
+                      builder: (context, child) => Opacity(
+                        opacity: _homeVisibility(index),
+                        child: child,
+                      ),
+                      child: AnimatedOpacity(
+                        opacity: showAlex ? 1 : 0,
+                        duration: AppMotion.medium,
+                        curve: AppMotion.smooth,
+                        child: FloatingAlexButton(
+                          active: showAlex,
+                          bottomReserved:
+                              MediaQuery.of(context).padding.bottom +
+                              MainShell.navBarReserve,
+                          onPressed: () =>
+                              context.read<NavCubit>().goTo(NavCubit.companion),
+                        ),
                       ),
                     ),
                   ),

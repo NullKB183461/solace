@@ -2,15 +2,21 @@ package com.example.solace
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Resources
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Hosts Flutter, plus one native helper: saving a data export through the
- * system "Save to" picker (Storage Access Framework). The user chooses
- * where the file goes; no storage permission is needed and nothing passes
- * through the clipboard.
+ * Hosts Flutter, plus two native helpers:
+ *
+ * * Saving a data export through the system "Save to" picker (Storage
+ *   Access Framework). The user chooses where the file goes; no storage
+ *   permission is needed and nothing passes through the clipboard.
+ * * Matching the launch screen to the in-app Appearance setting. Android
+ *   draws it before the app runs, from the system theme; on Android 13+ the
+ *   app can name the theme to use from the next launch on.
  */
 class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
@@ -43,6 +49,23 @@ class MainActivity : FlutterActivity() {
                     result.error("unavailable", "No app is available to save files.", null)
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LAUNCH_THEME_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "set") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    splashScreen.setSplashScreenTheme(
+                        when (call.argument<String>("mode")) {
+                            "light" -> R.style.SplashTheme_Light
+                            "dark" -> R.style.SplashTheme_Dark
+                            else -> Resources.ID_NULL // follow the system theme
+                        }
+                    )
+                }
+                result.success(null)
+            }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -71,6 +94,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "solace/export"
+        private const val LAUNCH_THEME_CHANNEL = "solace/launch_theme"
         private const val SAVE_REQUEST = 4207
     }
 }

@@ -10,6 +10,7 @@ import 'firebase_options.dart';
 import 'app.dart';
 import 'core/di/app_dependencies.dart';
 import 'data/local/signed_out_cleanup.dart';
+import 'data/local/theme_preference.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,5 +24,7 @@ Future<void> main() async {
     clearOfflineCopy: FirebaseFirestore.instance.clearPersistence,
   );
   await dependencies.notifications.init();
-  runApp(SolaceApp(dependencies: dependencies));
+  // Open in the last chosen theme, splash included, with no light flash.
+  final themeMode = await ThemePreference.load();
+  runApp(SolaceApp(dependencies: dependencies, initialThemeMode: themeMode));
 }

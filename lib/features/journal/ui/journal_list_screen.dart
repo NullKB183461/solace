@@ -96,27 +96,57 @@ class _JournalListScreenState extends State<JournalListScreen> {
                   ),
                 ],
               ),
-              Positioned(
+              const Positioned(
                 right: AppSpacing.screen,
                 bottom: AppSpacing.navClearance - 6,
-                child:
-                    AppButton(
-                          label: 'Write',
-                          icon: Icons.edit_rounded,
-                          expand: false,
-                          onPressed: () => AppRouter.push(
-                            context,
-                            const JournalEditorScreen(),
-                          ),
-                        )
-                        .animate()
-                        .fadeIn(delay: 400.ms)
-                        .scale(begin: const Offset(0.9, 0.9)),
+                child: _WriteButton(),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Floating Write button, shown once the journal has something in it. An
+/// empty journal has "Write your first entry" instead, so there is only
+/// ever one way in on screen.
+class _WriteButton extends StatelessWidget {
+  const _WriteButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final show = context.select((JournalCubit c) => c.state.journalStarted);
+    return AnimatedSwitcher(
+      duration: AppMotion.medium,
+      switchInCurve: AppMotion.smooth,
+      switchOutCurve: AppMotion.smooth,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
+          child: child,
+        ),
+      ),
+      child: !show
+          ? const SizedBox.shrink(key: ValueKey('no-write-button'))
+          : KeyedSubtree(
+              key: const ValueKey('write-button'),
+              child:
+                  AppButton(
+                        label: 'Write',
+                        icon: Icons.edit_rounded,
+                        expand: false,
+                        onPressed: () => AppRouter.push(
+                          context,
+                          const JournalEditorScreen(),
+                        ),
+                      )
+                      .animate()
+                      .fadeIn(delay: 400.ms)
+                      .scale(begin: const Offset(0.9, 0.9)),
+            ),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'pressable_scale.dart';
 
 /// Layered surface with a hairline border and a soft, plum-tinted shadow.
 /// [raised] adds a gentle neumorphic highlight on the top-left edge.
+/// [borderColor] replaces the hairline colour, e.g. to flag an error.
 class SoftCard extends StatelessWidget {
   const SoftCard({
     super.key,
@@ -15,6 +16,7 @@ class SoftCard extends StatelessWidget {
     this.radius = AppRadius.lg,
     this.muted = false,
     this.raised = false,
+    this.borderColor,
   });
 
   final Widget child;
@@ -24,6 +26,7 @@ class SoftCard extends StatelessWidget {
   final double radius;
   final bool muted;
   final bool raised;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +37,7 @@ class SoftCard extends StatelessWidget {
         color: gradient == null ? (muted ? p.surfaceMuted : p.surface) : null,
         gradient: gradient,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: p.border),
+        border: Border.all(color: borderColor ?? p.border),
         boxShadow: [
           BoxShadow(
             color: p.shadow,

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show ThemeMode, TimeOfDay;
+import 'package:flutter/material.dart' show ThemeMode, TimeOfDay, ValueChanged;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../data/data.dart';
@@ -78,11 +78,27 @@ class SettingsState {
 }
 
 /// Preferences. Saved to users/{uid}/settings/preferences while signed in.
+///
+/// The theme also starts from [initialThemeMode] (this device's last choice)
+/// and every change to it goes to [onThemeModeChanged], so the app opens in
+/// the right theme before the cloud copy loads.
 class SettingsCubit extends Cubit<SettingsState> {
-  SettingsCubit(this._repository) : super(const SettingsState());
+  SettingsCubit(
+    this._repository, {
+    ThemeMode initialThemeMode = ThemeMode.system,
+    this.onThemeModeChanged,
+  }) : super(SettingsState(themeMode: initialThemeMode));
 
   final SettingsRepository _repository;
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
   bool _signedIn = false;
+
+  @override
+  void onChange(Change<SettingsState> change) {
+    super.onChange(change);
+    final mode = change.nextState.themeMode;
+    if (mode != change.currentState.themeMode) onThemeModeChanged?.call(mode);
+  }
 
   /// Applies the signed-in user's saved preferences.
   Future<void> loadForUser() async {

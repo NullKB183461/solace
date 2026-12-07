@@ -475,21 +475,40 @@ class _JournalEditorScreenState extends State<JournalEditorScreen>
                     ),
                     const SizedBox(height: 16),
                   ],
-                  TextField(
-                    controller: _title,
-                    focusNode: _titleFocus,
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.next,
-                    style: text.headlineMedium,
-                    cursorColor: p.primary,
-                    decoration: InputDecoration(
-                      border: InputBorder.none,
-                      isCollapsed: true,
-                      hintText: 'Give it a title',
-                      hintStyle: text.headlineMedium?.copyWith(
-                        color: _titleMissing
-                            ? p.danger.withValues(alpha: 0.7)
-                            : p.textSecondary.withValues(alpha: 0.45),
+                  // The same glass card as the writing area below, so the
+                  // title reads as part of the entry, not a separate form.
+                  // Tapping anywhere on the card puts the cursor in it.
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _titleFocus.requestFocus,
+                    child: SoftCard(
+                      muted: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 14,
+                      ),
+                      borderColor: _titleMissing
+                          ? p.danger.withValues(alpha: 0.6)
+                          : null,
+                      child: TextField(
+                        key: const ValueKey('journal-title'),
+                        controller: _title,
+                        focusNode: _titleFocus,
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.next,
+                        style: text.headlineMedium,
+                        cursorColor: p.primary,
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          isCollapsed: true,
+                          hintText: 'Give it a title',
+                          hintStyle: text.headlineMedium?.copyWith(
+                            color: _titleMissing
+                                ? p.danger.withValues(alpha: 0.7)
+                                : p.textSecondary.withValues(alpha: 0.45),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -499,7 +518,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen>
                     alignment: Alignment.topLeft,
                     child: _titleMissing
                         ? Padding(
-                            padding: const EdgeInsets.only(top: 6),
+                            padding: const EdgeInsets.fromLTRB(6, 8, 0, 0),
                             child: Row(
                               children: [
                                 Icon(

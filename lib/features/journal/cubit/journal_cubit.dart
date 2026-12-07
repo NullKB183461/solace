@@ -115,6 +115,13 @@ class JournalState {
   /// Filters or a non-default sort are in effect.
   bool get hasAdjustments => hasFilters || !newestFirst;
 
+  /// Whether the journal has anything in it yet: saved entries, or a new
+  /// entry still being written (a draft on this device). Until then the
+  /// empty state's "Write your first entry" is the way in, so the floating
+  /// Write button stays hidden.
+  bool get journalStarted =>
+      entries.isNotEmpty || drafts.any((d) => d.isNewEntry);
+
   /// Tags used across entries, most used first.
   List<String> get usedTags {
     final counts = <String, int>{};
