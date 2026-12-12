@@ -505,10 +505,13 @@ class _AnalysisPart extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    i.overview!,
-                    style: context.text.bodyMedium?.copyWith(height: 1.45),
-                  ),
+                  for (final (n, paragraph) in i.paragraphs.indexed) ...[
+                    if (n > 0) const SizedBox(height: 8),
+                    Text(
+                      paragraph,
+                      style: context.text.bodyMedium?.copyWith(height: 1.45),
+                    ),
+                  ],
                   if (i.themes.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     Wrap(
@@ -594,10 +597,15 @@ class _AnalysisPart extends StatelessWidget {
       );
     }
     if (status == 'failed') {
-      return const _Note(
-        icon: Icons.hourglass_empty_rounded,
-        text: "We couldn't prepare this reflection yet. It will be retried automatically.",
-      );
+      return i!.willRetry
+          ? const _Note(
+              icon: Icons.hourglass_empty_rounded,
+              text: "We couldn't prepare this reflection yet. It will be retried automatically.",
+            )
+          : const _Note(
+              icon: Icons.cloud_off_rounded,
+              text: "We couldn't prepare a reflection for this day.",
+            );
     }
     // No analysis yet for a past day that has entries: it hasn't been
     // prepared (e.g. a scheduled run was missed). Opening this sheet asked

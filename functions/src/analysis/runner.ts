@@ -10,7 +10,7 @@ import { clip } from "../lib/text";
 import { localDayRange } from "../lib/time";
 import { limits } from "../config";
 import { ANALYSIS_SYSTEM_PROMPT } from "./prompts";
-import { DailyAnalysisSchema, type AnalysisStatus } from "./schema";
+import { ANALYSIS_SCHEMA_VERSION, DailyAnalysisSchema, type AnalysisStatus } from "./schema";
 
 const LOCK_MS = 6 * 60 * 1000;
 const MAX_JOURNAL_CHARS = 4000;
@@ -161,7 +161,7 @@ export async function runDailyAnalysis(args: {
         lockedUntil: Timestamp.fromMillis(now.getTime() + LOCK_MS),
         createdAt: d.createdAt ?? Timestamp.fromDate(now),
         updatedAt: Timestamp.fromDate(now),
-        schemaVersion: 1,
+        schemaVersion: ANALYSIS_SCHEMA_VERSION,
       },
       { merge: true },
     );
@@ -198,7 +198,8 @@ export async function runDailyAnalysis(args: {
         purpose: "daily_analysis",
         reasoningEffort: "medium",
         temperature: 0.3,
-        maxTokens: 4000,
+        // The analysis plus the reflection, with room for reasoning.
+        maxTokens: 5000,
         timeoutMs: 120000,
         maxRetries: 3,
         messages: [
@@ -226,6 +227,9 @@ export async function runDailyAnalysis(args: {
     await ref.update({
       status: "failed",
       error: message,
+      // The app says whether this day will be tried again (the scheduler
+      // gives up after limits.analysisMaxAttempts).
+      willRetry: claim.attempts < limits.analysisMaxAttempts,
       lockedUntil: null,
       lastFailedAt: Timestamp.now(),
       updatedAt: Timestamp.now(),

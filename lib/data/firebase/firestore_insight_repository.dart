@@ -41,27 +41,8 @@ class FirestoreInsightRepository implements InsightRepository {
         .get();
     final out = <String, DailyInsight>{};
     for (final d in snap.docs) {
-      final data = d.data();
-      final key = (data['date'] as String?) ?? d.id;
-      final analysis = data['analysis'];
-      String? overview;
-      var themes = const <String>[];
-      if (analysis is Map) {
-        overview = analysis['overview'] as String?;
-        final rawThemes = analysis['themes'];
-        if (rawThemes is List) {
-          themes = [
-            for (final t in rawThemes)
-              if (t is Map && t['theme'] is String) t['theme'] as String,
-          ];
-        }
-      }
-      out[key] = DailyInsight(
-        dateKey: key,
-        status: (data['status'] as String?) ?? 'pending',
-        overview: overview,
-        themes: themes,
-      );
+      final insight = DailyInsight.fromDoc(d.id, d.data());
+      out[insight.dateKey] = insight;
     }
     return out;
   }

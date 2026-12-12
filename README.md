@@ -168,6 +168,7 @@ Backend (from `functions/`):
 | `npm run test:isolation` | Users can't reach each other's data, through the rules or the API (starts the emulators itself, no AI calls) |
 | `npm run build && node scripts/alex-guardrails.mjs` | Alex's safety behaviour against the real model (makes paid Groq calls) |
 | `node scripts/emulator-e2e.mjs` | End-to-end run with the emulators already running (real AI calls; see the script's header) |
+| `npm run build && cd .. && firebase emulators:exec --only firestore "node functions/scripts/reflection-check.mjs"` | The Daily Reflection end to end: right day's data, second person, honest on thin days, crisis guidance, no overwrites, scheduling (real AI calls) |
 | `node scripts/seed-mood-calendar.mjs` | Seeds the running emulators with a test account for the Mood calendar |
 
 ## Building

@@ -126,6 +126,8 @@ export function stripMarkdown(text: string): string {
 }
 
 export function clip(text: string, max: number): string {
+  // No room left: nothing (slice(0, -1) would keep almost everything).
+  if (max <= 0) return "";
   const t = text.trim();
   return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
 }

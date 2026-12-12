@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:solace/core/theme/app_palette.dart';
 import 'package:solace/data/data.dart';
@@ -15,6 +17,9 @@ class FakeJournalRepository implements JournalRepository {
   /// Deletes throw (e.g. permission denied).
   bool failDeletes = false;
 
+  /// While set, deletes wait for it (a slow or offline server).
+  Completer<void>? deleteGate;
+
   @override
   Future<List<JournalEntry>> getEntries() async => List.of(saved);
 
@@ -29,6 +34,7 @@ class FakeJournalRepository implements JournalRepository {
 
   @override
   Future<void> delete(String id) async {
+    await deleteGate?.future;
     if (failDeletes) throw StateError('delete failed');
     saved.removeWhere((e) => e.id == id);
   }

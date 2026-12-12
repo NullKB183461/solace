@@ -16,6 +16,10 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
+
+  /// Off until a submit finds a mistake; then each field re-checks as it
+  /// changes, so a fixed field's message goes away straight away.
+  var _autovalidate = AutovalidateMode.disabled;
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -45,6 +49,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _error = null);
     if (!_formKey.currentState!.validate()) {
+      setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
       Haptics.medium();
       return;
     }
@@ -76,6 +81,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       subtitle: 'A private place for your thoughts. It only takes a moment.',
       child: Form(
         key: _formKey,
+        autovalidateMode: _autovalidate,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
