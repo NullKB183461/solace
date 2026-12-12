@@ -17,6 +17,10 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   final _formKey = GlobalKey<FormState>();
+
+  /// Off until a submit finds a mistake; then each field re-checks as it
+  /// changes, so a fixed field's message goes away straight away.
+  var _autovalidate = AutovalidateMode.disabled;
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _loading = false;
@@ -33,6 +37,7 @@ class _SignInScreenState extends State<SignInScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _error = null);
     if (!_formKey.currentState!.validate()) {
+      setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
       Haptics.medium();
       return;
     }
@@ -57,6 +62,7 @@ class _SignInScreenState extends State<SignInScreen> {
       subtitle: 'Sign in to pick up where you left off.',
       child: Form(
         key: _formKey,
+        autovalidateMode: _autovalidate,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -238,40 +238,102 @@ class JournalCubit extends Cubit<JournalState> {
     return synced;
   }
 
-  /// Removes right away (optimistic) and returns the entry so the UI can
-  /// offer undo. If the delete fails, the entry is put back and the error
-  /// is rethrown so the UI can say so.
+  /// Entries deleted while the current "deleted" message is up, oldest
+  /// first, so one Undo brings back all of them. Emptied by [undoDeletes],
+  /// [forgetDeleted] (the message went away) and [reset].
+  final List<JournalEntry> _undoable = [];
+
+  /// How many entries Undo would bring back right now.
+  int get undoableCount => _undoable.length;
+
+  /// Removes right away (optimistic) and keeps the entry for [undoDeletes].
+  /// The removal shows before the server confirms it (offline that is only
+  /// later), so the UI can offer Undo at once. If the delete fails, the
+  /// entry is put back and the error is rethrown so the UI can say so,
+  /// unless the entry is already back (undone): then nothing was lost.
   Future<JournalEntry?> delete(String id) async {
     final index = state.entries.indexWhere((e) => e.id == id);
     if (index == -1) return null;
     final removed = state.entries[index];
+    _undoable
+      ..removeWhere((e) => e.id == id)
+      ..add(removed);
     emit(
       state.copyWith(entries: state.entries.where((e) => e.id != id).toList()),
     );
     try {
       await _repository.delete(id);
     } catch (_) {
-      if (!isClosed && !state.entries.any((e) => e.id == id)) {
-        final list = [...state.entries, removed]
-          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        emit(state.copyWith(entries: list));
-      }
+      _undoable.removeWhere((e) => e.id == id);
+      if (isClosed || state.entries.any((e) => e.id == id)) return null;
+      _putBack([removed]);
       rethrow;
     }
     await discardDraft(id);
     return removed;
   }
 
-  Future<void> restore(JournalEntry entry) => save(entry);
+  /// Brings back every entry deleted since the "deleted" message appeared.
+  /// They return to the list at once and are saved again in the
+  /// background. Throws if any could not be saved: those leave the list
+  /// again and stay undoable, so Undo can be tried again.
+  Future<void> undoDeletes() async {
+    final batch = List.of(_undoable);
+    _undoable.clear();
+    if (batch.isEmpty) return;
+    _putBack(batch);
+    final failed = <JournalEntry>[];
+    await Future.wait(
+      batch.map((e) async {
+        try {
+          await _repository.save(e);
+        } catch (_) {
+          failed.add(e);
+        }
+      }),
+    );
+    if (failed.isEmpty) return;
+    final ids = {for (final e in failed) e.id};
+    if (!isClosed) {
+      emit(
+        state.copyWith(
+          entries: state.entries.where((e) => !ids.contains(e.id)).toList(),
+        ),
+      );
+    }
+    _undoable.addAll(failed);
+    throw StateError("Couldn't restore ${failed.length} journal entries");
+  }
+
+  /// The "deleted" message has gone: what was deleted stays deleted.
+  void forgetDeleted() => _undoable.clear();
+
+  /// Adds [entries] back in date order, skipping any already listed.
+  void _putBack(List<JournalEntry> entries) {
+    if (isClosed) return;
+    final listed = {for (final e in state.entries) e.id};
+    final list = [
+      ...state.entries,
+      ...entries.where((e) => !listed.contains(e.id)),
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    emit(state.copyWith(entries: list));
+  }
 
   Future<void> clearAll() async {
+    // A pending Undo must not bring anything back after this.
+    _undoable.clear();
     await _repository.clear();
     emit(state.copyWith(entries: const []));
   }
 
   /// Forgets the previous user's entries (sign-out / data deletion). Their
   /// drafts stay on the device under their account until they return.
-  void reset() => emit(const JournalState());
+  /// Pending Undo is dropped too, so it can never write the previous
+  /// user's entries into the next account.
+  void reset() {
+    _undoable.clear();
+    emit(const JournalState());
+  }
 
   // ---------------------------------------------------------------- drafts
   /// Whose drafts are in use; capture before signing someone out.

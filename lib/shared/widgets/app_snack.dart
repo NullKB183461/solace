@@ -4,16 +4,29 @@ import '../../core/core.dart';
 
 enum SnackKind { info, success, error }
 
+/// The message on screen, as returned by [AppSnack.show]; its `closed`
+/// future completes once it has gone (timed out, tapped, or replaced).
+typedef AppSnackController =
+    ScaffoldFeatureController<SnackBar, SnackBarClosedReason>;
+
 /// Friendly floating feedback messages.
 ///
 /// Conventions used across the app:
 /// * success: short confirmation ("Entry saved").
 /// * error: what went wrong in plain words, with **Retry** when the action
 ///   can simply be tried again; the person's input is always kept.
-/// * delete: "… deleted" with **Undo** (see [showUndo]).
-/// Messages with an action stay longer so there is time to reach it.
+/// * delete: "… deleted" with **Undo** (journal: see `deleteJournalEntry`).
+/// Messages with an action stay longer so there is time to reach it, then
+/// go away like the rest. Only one message shows at a time: a new one
+/// replaces whatever is on screen.
 class AppSnack {
-  static void show(
+  /// How long a message without an action stays up.
+  static const Duration duration = Duration(seconds: 3);
+
+  /// How long a message with an action (Undo, Retry) stays up.
+  static const Duration actionDuration = Duration(seconds: 6);
+
+  static AppSnackController show(
     BuildContext context,
     String message, {
     SnackKind kind = SnackKind.info,
@@ -27,18 +40,32 @@ class AppSnack {
         ? Icons.error_rounded
         : Icons.info_rounded;
     final iconColor = kind == SnackKind.error ? p.danger : p.moonGlow;
+    final textColor = p.isDark ? p.textPrimary : p.textOnPrimary;
+    // Flutter keeps a message with an action up until it is tapped unless
+    // told otherwise, so set it here: it times out, except for people
+    // using a screen reader, who may need longer to reach the action.
+    // Theirs stays, with a close button.
+    final keep =
+        actionLabel != null && MediaQuery.accessibleNavigationOf(context);
     final messenger = ScaffoldMessenger.of(context);
     messenger.clearSnackBars();
-    messenger.showSnackBar(
+    return messenger.showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         elevation: 0,
-        backgroundColor: p.isDark ? p.surface : p.textPrimary,
+        // Opaque: the dark surface is slightly see-through, which let the
+        // Journal's Write button show behind "Undo".
+        backgroundColor: (p.isDark ? p.surface : p.textPrimary).withValues(
+          alpha: 1,
+        ),
         margin: const EdgeInsets.fromLTRB(20, 0, 20, 96),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
-        duration: Duration(seconds: actionLabel == null ? 3 : 6),
+        duration: actionLabel == null ? duration : actionDuration,
+        persist: keep,
+        showCloseIcon: keep,
+        closeIconColor: textColor,
         content: Row(
           children: [
             Icon(icon, size: 20, color: iconColor),
@@ -46,9 +73,7 @@ class AppSnack {
             Expanded(
               child: Text(
                 message,
-                style: context.text.bodyMedium?.copyWith(
-                  color: p.isDark ? p.textPrimary : p.textOnPrimary,
-                ),
+                style: context.text.bodyMedium?.copyWith(color: textColor),
               ),
             ),
           ],
@@ -62,32 +87,5 @@ class AppSnack {
               ),
       ),
     );
-  }
-
-  /// "[message]" with Undo. If undoing fails, says so and offers Retry.
-  /// Safe to use from a screen that closes right after (the message is
-  /// shown app-wide).
-  static void showUndo(
-    BuildContext context,
-    String message, {
-    required Future<void> Function() undo,
-  }) {
-    final host = Navigator.of(context).context;
-    Future<void> attempt() async {
-      try {
-        await undo();
-      } catch (_) {
-        if (!host.mounted) return;
-        show(
-          host,
-          "Couldn't bring it back. Please try again.",
-          kind: SnackKind.error,
-          actionLabel: 'Retry',
-          onAction: attempt,
-        );
-      }
-    }
-
-    show(context, message, actionLabel: 'Undo', onAction: attempt);
   }
 }

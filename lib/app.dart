@@ -212,7 +212,11 @@ class _SessionSync extends StatelessWidget {
         if (auth.user != null) {
           // Catch up a reflection a missed scheduler run left undone.
           insights.syncWithServer();
-          journal.load();
+          // An Undo still pending from before belongs to whoever was
+          // signed in then; it must never restore into this account.
+          journal
+            ..forgetDeleted()
+            ..load();
           mood.load();
           chat.start();
           quote.load();

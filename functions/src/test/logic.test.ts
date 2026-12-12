@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import { localDateKey, localDayRange, nextLocalTime, previousLocalDateKey } from "../lib/time";
-import { hasCrisisSignal, hasRememberCue, jaccard, keywords, looksSensitiveSecret, stem, stripMarkdown } from "../lib/text";
+import { clip, hasCrisisSignal, hasRememberCue, jaccard, keywords, looksSensitiveSecret, stem, stripMarkdown } from "../lib/text";
 import { rankMemories } from "../memory/retrieval";
 import { findDuplicate } from "../memory/store";
 import { isSuitableQuote } from "../quotes/dailyQuote";
@@ -16,7 +16,8 @@ import { checkQuota } from "../lib/rateLimit";
 import { requireRecentLogin } from "../lib/auth";
 import { errorCodeFrom } from "../lib/groq";
 import type { CallableRequest } from "firebase-functions/v2/https";
-import { DailyAnalysisSchema } from "../analysis/schema";
+import { DailyAnalysisSchema, REFLECTION_PARTS } from "../analysis/schema";
+import { ANALYSIS_SYSTEM_PROMPT } from "../analysis/prompts";
 import { ExtractionSchema, type StoredMemory } from "../memory/types";
 
 const ts = (d: Date) => Timestamp.fromDate(d);
@@ -222,4 +223,84 @@ test("provider errors are logged by code, never by body text", () => {
   assert.equal(errorCodeFrom({ error: { code: "I feel alone today" } }), null);
   assert.equal(errorCodeFrom("plain text"), null);
   assert.equal(errorCodeFrom(null), null);
+});
+
+/** A minimal analysis as the model should return it. */
+function analysisWith(reflection: unknown) {
+  return {
+    hasMeaningfulContent: true,
+    overview: "The user described a tiring day at work and felt low by the evening.",
+    moodSummary: { recordedMoods: [{ label: "low", score: 2, note: "" }], averageScore: 2, trajectory: "declining" },
+    riskFlags: { selfHarmOrCrisisMentioned: false, notes: "" },
+    reflection,
+  };
+}
+
+const youReflection = {
+  assessment: "Today you seem to have carried a lot of tiredness, and by the evening your mood had dropped to low.",
+  patterns: "Your entries started hopeful in the morning and grew heavier as the workday went on.",
+  interpretation: "This may suggest you have been running on less rest than you need lately.",
+  insight: "You still made time to write tonight, which says something about how much you want to understand what you feel.",
+  guidance: "Before tomorrow starts, it might help to pick one small thing you can take off your plate and give yourself permission to let it go.",
+};
+
+test("the daily reflection must speak to the person as you", () => {
+  const ok = DailyAnalysisSchema.safeParse(analysisWith(youReflection));
+  assert.equal(ok.success, true);
+  assert.equal(ok.success && ok.data.overview.startsWith("The user"), true, "the private overview stays third person");
+
+  const thirdPerson = DailyAnalysisSchema.safeParse(
+    analysisWith({ ...youReflection, assessment: "The user experienced sadness and frustration throughout the day." }),
+  );
+  assert.equal(thirdPerson.success, false);
+  const issue = thirdPerson.success ? "" : thirdPerson.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+  // This message is what the model is sent back to fix its reply.
+  assert.match(issue, /reflection\.assessment: speak to the person directly as "you"/);
+
+  const noYou = DailyAnalysisSchema.safeParse(
+    analysisWith({ ...youReflection, guidance: "Rest is important after days like this." }),
+  );
+  assert.equal(noYou.success, false);
+
+  assert.equal(DailyAnalysisSchema.safeParse(analysisWith(undefined)).success, false, "reflection is required");
+});
+
+test("a thin day may leave reflection parts empty instead of inventing them", () => {
+  const thin = DailyAnalysisSchema.safeParse(
+    analysisWith({
+      assessment: "You logged that you felt okay today, but there isn't enough here for me to say much more about your day.",
+      patterns: null,
+      interpretation: null,
+      insight: null,
+      guidance: "If you feel like it, a few lines about what made today feel okay could help you notice what supports you.",
+    }),
+  );
+  assert.equal(thin.success, true);
+  const parts = thin.success ? REFLECTION_PARTS.map((k) => thin.data.reflection[k]).filter(Boolean) : [];
+  assert.equal(parts.length, 2);
+  assert.equal(
+    DailyAnalysisSchema.safeParse(analysisWith({ ...youReflection, guidance: null })).success,
+    false,
+    "assessment and guidance are always there",
+  );
+});
+
+test("the analysis prompt asks for a second-person reflection grounded in the day", () => {
+  const p = ANALYSIS_SYSTEM_PROMPT;
+  assert.match(p, /Second person throughout/);
+  assert.match(p, /Never call them "the user"/);
+  assert.match(p, /never diagnose/);
+  assert.match(p, /Do not force positivity/);
+  assert.match(p, /isn't enough to say much/);
+  assert.match(p, /crisis line or local emergency services/);
+  assert.match(p, /never present an earlier day's events/);
+  for (const part of REFLECTION_PARTS) assert.match(p, new RegExp(`"${part}"`));
+  assert.doesNotMatch(p, /you never address the user/);
+});
+
+test("clip keeps nothing once there is no room left", () => {
+  assert.equal(clip("a long journal entry", 0), "");
+  assert.equal(clip("a long journal entry", -5), "");
+  assert.equal(clip("a long journal entry", 6), "a lon…");
+  assert.equal(clip("  short  ", 20), "short");
 });

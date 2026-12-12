@@ -15,6 +15,10 @@ class ForgotPasswordScreen extends StatefulWidget {
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
+
+  /// Off until a submit finds a mistake; then each field re-checks as it
+  /// changes, so a fixed field's message goes away straight away.
+  var _autovalidate = AutovalidateMode.disabled;
   final _email = TextEditingController();
   bool _loading = false;
   bool _sent = false;
@@ -30,6 +34,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _error = null);
     if (!_formKey.currentState!.validate()) {
+      setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
       Haptics.medium();
       return;
     }
@@ -64,6 +69,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Widget _form() {
     return Form(
       key: _formKey,
+      autovalidateMode: _autovalidate,
       child: Column(
         key: const ValueKey('form'),
         crossAxisAlignment: CrossAxisAlignment.start,

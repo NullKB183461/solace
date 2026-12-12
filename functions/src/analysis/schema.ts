@@ -4,7 +4,56 @@ const source = z.enum(["journal", "mood", "conversation"]);
 const confidence = z.enum(["low", "medium", "high"]);
 const str = (max: number) => z.string().max(max);
 
-/** Validated structure of one day's emotional analysis (schemaVersion 1). */
+/** Speaks to the person ("you", "your"). */
+const ADDRESSES_YOU = /\byou(?:r|rs|rself|'re|'ve|'ll|'d)?\b/i;
+/**
+ * Talks about the person as someone else. Kept narrow on purpose: words
+ * like "the client" or "this person" can be people in their day.
+ */
+const ABOUT_THEM = /\bthe user\b/i;
+
+/**
+ * One part of the Daily Reflection the person reads. Must speak to them
+ * directly; a part written about them gets sent back to the model with
+ * this message to fix.
+ */
+const reflectionPart = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine((s) => ADDRESSES_YOU.test(s) && !ABOUT_THEM.test(s), {
+      message:
+        'speak to the person directly as "you" and "your"; never call them "the user" or describe them in the third person',
+    });
+
+/**
+ * The Daily Reflection shown in the Mood section: a second-person
+ * assessment of the day, like a psychologist talking it through with the
+ * person. Parts without enough evidence are null rather than invented.
+ */
+export const ReflectionSchema = z.object({
+  assessment: reflectionPart(600),
+  patterns: reflectionPart(600).nullable().default(null),
+  interpretation: reflectionPart(600).nullable().default(null),
+  insight: reflectionPart(450).nullable().default(null),
+  guidance: reflectionPart(500),
+});
+
+export type Reflection = z.infer<typeof ReflectionSchema>;
+
+/** Order the reflection's parts are read in. */
+export const REFLECTION_PARTS = ["assessment", "patterns", "interpretation", "insight", "guidance"] as const;
+
+/**
+ * Validated structure of one day's emotional analysis. schemaVersion 2
+ * added `reflection`; everything else is unchanged from version 1 and is
+ * written about the person (it is read by other parts of the app, such as
+ * Alex's context, not shown as the reflection).
+ */
+export const ANALYSIS_SCHEMA_VERSION = 2;
+
 export const DailyAnalysisSchema = z.object({
   hasMeaningfulContent: z.boolean(),
   overview: str(900),
@@ -56,6 +105,7 @@ export const DailyAnalysisSchema = z.object({
     notes: str(300).default(""),
   }),
   keywords: z.array(str(40)).max(15).default([]),
+  reflection: ReflectionSchema,
 });
 
 export type DailyAnalysis = z.infer<typeof DailyAnalysisSchema>;
