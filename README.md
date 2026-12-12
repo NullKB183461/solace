@@ -217,6 +217,3 @@ is cross-platform, so adding iOS means running
 `flutter create --platforms=ios .`, adding the iOS Firebase app, and
 regenerating the launch screen.
 
-## License
-
-No license has been chosen yet. Add one before sharing the code publicly.
