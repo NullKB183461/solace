@@ -189,9 +189,6 @@ class FakeChatRepository implements ChatRepository {
   }) async => const MessagePage(messages: [], hasMore: false);
 
   @override
-  Future<void> setMode(String conversationId, AlexMode mode) async {}
-
-  @override
   Future<void> rename(String conversationId, String title) async {}
 
   @override
@@ -208,7 +205,6 @@ class OfflineAlex implements AiChatService {
     required String conversationId,
     required String clientMessageId,
     required String text,
-    required AlexMode mode,
   }) async => throw const AiServiceException(
     "Couldn't reach Alex. Check your connection and try again.",
     offline: true,

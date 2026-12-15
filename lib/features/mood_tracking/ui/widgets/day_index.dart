@@ -46,12 +46,6 @@ class DayIndex {
     return null;
   }
 
-  /// The [count] most recent days that have at least one journal entry.
-  List<DateTime> recentJournalDays([int count = 7]) {
-    final days = _journals.keys.toList()..sort((a, b) => b.compareTo(a));
-    return days.take(count).toList();
-  }
-
   /// The [count] most recent days with a check-in or a journal entry.
   List<DateTime> recentDays([int count = 7]) {
     final days = {..._journals.keys, ..._moods.keys}.toList()

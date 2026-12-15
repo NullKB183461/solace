@@ -1,5 +1,4 @@
 export 'models/alex_memory.dart';
-export 'models/alex_mode.dart';
 export 'models/app_user.dart';
 export 'models/chat_message.dart';
 export 'models/daily_insight.dart';

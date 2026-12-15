@@ -10,8 +10,8 @@ class QuoteState {
   final DailyQuote? quote;
 }
 
-/// Daily reflection quote. Loaded once per sign-in; widget rebuilds and
-/// pull-to-refresh reuse the saved quote until its 24-hour cycle ends.
+/// Daily reflection quote. Loaded once per sign-in and re-checked when the
+/// app is reopened; the saved quote is reused until its 24-hour cycle ends.
 class QuoteCubit extends Cubit<QuoteState> {
   QuoteCubit(this._repository) : super(const QuoteState());
 

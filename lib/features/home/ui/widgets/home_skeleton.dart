@@ -2,35 +2,46 @@ import 'package:flutter/material.dart';
 
 import '../../../../shared/shared.dart';
 
-/// Placeholder shown while the dashboard loads.
+/// Placeholder shown while the dashboard loads, in the same arrangement and
+/// filling the same space.
 class HomeSkeleton extends StatelessWidget {
   const HomeSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
+    const box = SkeletonBox(height: double.infinity, radius: 22);
+    const gap = SizedBox(height: 12);
     return const Shimmer(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SkeletonBox(height: 168, radius: 22),
-          SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(child: SkeletonBox(height: 92, radius: 20)),
-              SizedBox(width: 10),
-              Expanded(child: SkeletonBox(height: 92, radius: 20)),
-              SizedBox(width: 10),
-              Expanded(child: SkeletonBox(height: 92, radius: 20)),
-            ],
+          Expanded(flex: 10, child: box),
+          gap,
+          Expanded(
+            flex: 4,
+            child: Row(
+              children: [
+                Expanded(child: box),
+                SizedBox(width: 10),
+                Expanded(child: box),
+                SizedBox(width: 10),
+                Expanded(child: box),
+              ],
+            ),
           ),
-          SizedBox(height: 16),
-          SkeletonBox(height: 150, radius: 22),
-          SizedBox(height: 16),
-          SkeletonBox(height: 170, radius: 22),
-          SizedBox(height: 24),
-          SkeletonBox(width: 160, height: 22),
-          SizedBox(height: 8),
-          EntryListSkeleton(count: 2),
+          gap,
+          Expanded(flex: 5, child: box),
+          gap,
+          Expanded(
+            flex: 5,
+            child: Row(
+              children: [
+                Expanded(child: box),
+                SizedBox(width: 12),
+                Expanded(child: box),
+              ],
+            ),
+          ),
         ],
       ),
     );

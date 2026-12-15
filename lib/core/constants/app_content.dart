@@ -52,7 +52,7 @@ class AppContent {
     'I had a rough day',
     'Help me reflect on my week',
     "I'm feeling anxious",
-    'I want to practice gratitude',
+    'Help me untangle a worry',
     "I can't sleep",
   ];
 }

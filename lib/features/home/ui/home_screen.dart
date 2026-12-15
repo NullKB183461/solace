@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -8,33 +11,54 @@ import '../../../shared/shared.dart';
 import '../../authentication/cubit/auth_cubit.dart';
 import '../../journal/cubit/journal_cubit.dart';
 import '../../journal/ui/journal_editor_screen.dart';
-import '../../journal/ui/widgets/entry_card.dart';
 import '../../mood_tracking/cubit/mood_cubit.dart';
 import '../../mood_tracking/ui/widgets/check_in_sheet.dart';
+import '../../mood_tracking/ui/widgets/day_index.dart';
 import '../../shell/nav_cubit.dart';
-import '../../shell/widgets/floating_alex_button.dart';
 import '../cubit/quote_cubit.dart';
-import 'widgets/daily_progress_card.dart';
 import 'widgets/home_skeleton.dart';
-import 'widgets/mood_summary_card.dart';
+import 'widgets/quote_card.dart';
+import 'widgets/today_tiles.dart';
+import 'widgets/week_strip.dart';
 
+/// How much room there is for the dashboard, after the text size.
+enum _Density {
+  regular,
+
+  /// Small phones: smaller parts, same content.
+  compact,
+
+  /// Small phones with large text: also without the quick actions, which
+  /// repeat what the cards and the navigation bar already offer.
+  tight;
+
+  static _Density of(double height, double textScale) {
+    final room = height / textScale;
+    return room >= 640
+        ? regular
+        : room >= 470
+        ? compact
+        : tight;
+  }
+}
+
+/// The dashboard. It fits the screen without scrolling: the quote card takes
+/// the space the other parts leave.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-  /// Pull-to-refresh reloads entries; the quote only changes once its
-  /// 24-hour cycle has ended.
-  Future<void> _refresh(BuildContext context) => Future.wait([
-    context.read<JournalCubit>().load(),
-    context.read<MoodCubit>().load(),
-    context.read<QuoteCubit>().refreshIfExpired(),
-  ]);
+  void _retry(BuildContext context) {
+    context.read<JournalCubit>().load();
+    context.read<MoodCubit>().load();
+    context.read<QuoteCubit>().refreshIfExpired();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final user = context.select((AuthCubit c) => c.state.user);
     final journal = context.watch<JournalCubit>().state;
     final mood = context.watch<MoodCubit>().state;
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
 
     final loading =
         journal.status == LoadStatus.loading ||
@@ -42,55 +66,107 @@ class HomeScreen extends StatelessWidget {
     final failed =
         journal.status == LoadStatus.error || mood.status == LoadStatus.error;
 
-    Widget body;
-    if (failed) {
-      body = SizedBox(
-        height: 420,
-        child: ErrorState(onRetry: () => _refresh(context)),
-      );
-    } else if (loading) {
-      body = const HomeSkeleton();
-    } else {
-      body = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _enter(const _ReflectionCard(), 0),
-          const SizedBox(height: 16),
-          _enter(const _QuickActions(), 1),
-          const SizedBox(height: 16),
-          _enter(DailyProgressCard(journal: journal), 2),
-          const SizedBox(height: 16),
-          _enter(MoodSummaryCard(mood: mood), 3),
-          const SizedBox(height: 24),
-          _enter(_RecentEntries(entries: journal.entries), 4),
-        ],
-      );
-    }
-
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
-          color: p.primary,
-          backgroundColor: p.surface,
-          onRefresh: () => _refresh(context),
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screen,
-              14,
-              AppSpacing.screen,
-              // Room for the floating Alex companion above the nav bar.
-              AppSpacing.navClearance +
-                  12 +
-                  FloatingAlexButton.contentClearance,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            10,
+            AppSpacing.screen,
+            // Always clear the nav bar, also on phones with tall system
+            // navigation.
+            math.max(
+              AppSpacing.navClearance,
+              MediaQuery.paddingOf(context).bottom + AppSpacing.navBarReserve,
             ),
-            children: [
-              _Header(user: user),
-              const SizedBox(height: 20),
-              body,
-            ],
+          ),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620, maxHeight: 820),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final density = _Density.of(box.maxHeight, scale);
+                  final gap = density == _Density.regular ? 14.0 : 10.0;
+                  final header = _Header(user: user, density: density);
+
+                  if (failed || loading) {
+                    return Column(
+                      children: [
+                        header,
+                        SizedBox(height: gap),
+                        Expanded(
+                          child: failed
+                              ? SingleChildScrollView(
+                                  child: ErrorState(
+                                    onRetry: () => _retry(context),
+                                  ),
+                                )
+                              : const HomeSkeleton(),
+                        ),
+                      ],
+                    );
+                  }
+
+                  final compact = density != _Density.regular;
+                  // Everything fits, so this doesn't scroll. Only very large
+                  // text on a small phone needs more than the screen, and
+                  // then scrolling beats cutting content off.
+                  return SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: IntrinsicHeight(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            header,
+                            SizedBox(height: gap),
+                            Expanded(
+                              child: _enter(
+                                _AtLeast(
+                                  height: QuoteCard.minHeight(
+                                    scale,
+                                    compact: compact,
+                                  ),
+                                  child: QuoteCard(compact: compact),
+                                ),
+                                0,
+                              ),
+                            ),
+                            SizedBox(height: gap),
+                            if (density != _Density.tight) ...[
+                              _enter(_QuickActions(compact: compact), 1),
+                              SizedBox(height: gap),
+                            ],
+                            _enter(
+                              WeekStrip(
+                                index: DayIndex(
+                                  moods: mood.entries,
+                                  journals: journal.entries,
+                                ),
+                                compact: compact,
+                              ),
+                              2,
+                            ),
+                            SizedBox(height: gap),
+                            _enter(
+                              TodayTiles(
+                                today: mood.today,
+                                journal: journal,
+                                compact: compact,
+                              ),
+                              3,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -112,16 +188,52 @@ Widget _enter(Widget child, int index) {
       );
 }
 
+/// Tells the surrounding [IntrinsicHeight] that [child] needs only [height],
+/// so a child that adapts to the space it gets can fill what is left.
+class _AtLeast extends SingleChildRenderObjectWidget {
+  const _AtLeast({required this.height, required super.child});
+
+  final double height;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderAtLeast(height);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderAtLeast renderObject) =>
+      renderObject.height = height;
+}
+
+class _RenderAtLeast extends RenderProxyBox {
+  _RenderAtLeast(this._height);
+
+  double _height;
+  set height(double value) {
+    if (value == _height) return;
+    _height = value;
+    markNeedsLayout();
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _height;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _height;
+}
+
 class _Header extends StatelessWidget {
-  const _Header({required this.user});
+  const _Header({required this.user, required this.density});
 
   final AppUser? user;
+  final _Density density;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final text = context.text;
     final now = DateTime.now();
+    final regular = density == _Density.regular;
+    final greeting = '${AppDates.greeting(now)},';
     return Row(
       children: [
         Expanded(
@@ -129,31 +241,44 @@ class _Header extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${AppDates.greeting(now)},',
-                style: text.bodyLarge?.copyWith(color: p.textSecondary),
+                greeting,
+                style: (regular ? text.bodyLarge : text.bodySmall)?.copyWith(
+                  color: p.textSecondary,
+                  height: 1.3,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              Text(user?.firstName ?? 'friend', style: text.displaySmall),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Icon(
-                    Icons.calendar_today_rounded,
-                    size: 14,
-                    color: p.textSecondary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(AppDates.fullDate(now), style: text.bodySmall),
-                ],
+              Text(
+                user?.firstName ?? 'friend',
+                style: regular ? text.displaySmall : text.headlineMedium,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
         ),
+        if (density != _Density.tight) ...[
+          const SizedBox(width: 10),
+          Semantics(
+            label: AppDates.fullDate(now),
+            excludeSemantics: true,
+            child: Text(
+              '${AppDates.weekdayShort(now)}, ${AppDates.shortDate(now)}',
+              style: text.bodySmall,
+            ),
+          ),
+        ],
+        const SizedBox(width: 12),
         GestureDetector(
           onTap: () => context.read<NavCubit>().goTo(NavCubit.profile),
           child: Semantics(
             button: true,
             label: 'Open profile',
-            child: UserAvatar(initial: user?.initial ?? '?', size: 54),
+            child: UserAvatar(
+              initial: user?.initial ?? '?',
+              size: regular ? 54 : 48,
+            ),
           ),
         ),
       ],
@@ -161,208 +286,39 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// Daily Reflection Quote (API Ninjas via the backend). The same quote stays
-/// for its whole 24-hour cycle; offline it shows the saved quote.
-class _ReflectionCard extends StatelessWidget {
-  const _ReflectionCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final quoteState = context.watch<QuoteCubit>().state;
-    final quote = quoteState.quote;
-    final loading = quote == null && quoteState.status == LoadStatus.loading;
-
-    String? note;
-    if (quote?.origin == QuoteOrigin.stale) {
-      note = "You're offline, so this is your last saved quote.";
-    } else if (quote?.origin == QuoteOrigin.fallback ||
-        (quote == null && quoteState.status == LoadStatus.error)) {
-      note = "Couldn't load today's quote, so here's one to sit with.";
-    }
-
-    final text = quote?.quote ?? AppContent.quotes.first;
-    final prompt = quote == null
-        ? AppContent.reflectionPrompts.first
-        : 'Reflecting on "${quote.quote}"${quote.hasAuthor ? ' (${quote.author})' : ''}';
-
-    return SoftCard(
-      padding: const EdgeInsets.all(20),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          p.accent.withValues(alpha: p.isDark ? 0.35 : 0.45),
-          p.moonGlow.withValues(alpha: p.isDark ? 0.10 : 0.55),
-        ],
-      ),
-      child: Stack(
-        children: [
-          // Decorative only: painted first, so it sits behind the text.
-          Positioned(
-            right: 0,
-            top: 0,
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: const SoftIllustration(
-                  kind: IllustrationKind.moonCloud,
-                  size: 92,
-                ),
-              ),
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.nightlight_round, size: 16, color: p.plum),
-                  const SizedBox(width: 6),
-                  Text(
-                    "TODAY'S REFLECTION",
-                    style: context.text.labelSmall?.copyWith(
-                      color: p.plum,
-                      letterSpacing: 1.3,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.only(right: 40),
-                child: loading
-                    ? const _QuoteSkeleton()
-                    : AnimatedSwitcher(
-                        duration: AppMotion.medium,
-                        child: Column(
-                          key: ValueKey(text),
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '“$text”',
-                              style: context.text.headlineSmall?.copyWith(
-                                fontStyle: FontStyle.italic,
-                                height: 1.25,
-                                // Dark mode: a soft dark halo keeps the light
-                                // text legible over the moon and sparkles.
-                                shadows: p.isDark
-                                    ? [
-                                        // Tight outline + soft halo so cream
-                                        // text stays readable over the moon.
-                                        Shadow(
-                                          color: p.skyTop.withValues(
-                                            alpha: 0.95,
-                                          ),
-                                          blurRadius: 3,
-                                        ),
-                                        Shadow(
-                                          color: p.skyTop.withValues(
-                                            alpha: 0.85,
-                                          ),
-                                          blurRadius: 12,
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                            ),
-                            if (quote?.hasAuthor ?? false) ...[
-                              const SizedBox(height: 10),
-                              Text(
-                                '— ${quote!.author}',
-                                style: context.text.bodyMedium?.copyWith(
-                                  color: p.textSecondary,
-                                ),
-                              ),
-                            ],
-                            if (note != null) ...[
-                              const SizedBox(height: 8),
-                              Text(note, style: context.text.bodySmall),
-                            ],
-                          ],
-                        ),
-                      ),
-              ),
-              const SizedBox(height: 18),
-              AppButton(
-                label: 'Write about this',
-                icon: Icons.edit_rounded,
-                compact: true,
-                expand: false,
-                onPressed: loading
-                    ? null
-                    : () => AppRouter.push(
-                        context,
-                        JournalEditorScreen(prompt: prompt),
-                      ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuoteSkeleton extends StatelessWidget {
-  const _QuoteSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    Widget line(double widthFactor) => FractionallySizedBox(
-      widthFactor: widthFactor,
-      child: Container(
-        height: 16,
-        margin: const EdgeInsets.only(bottom: 10),
-        decoration: BoxDecoration(
-          color: p.textSecondary.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(8),
-        ),
-      ),
-    );
-    return Semantics(
-      label: "Loading today's quote",
-      child: Shimmer(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [line(1), line(0.85), line(0.4)],
-        ),
-      ),
-    );
-  }
-}
-
 class _QuickActions extends StatelessWidget {
-  const _QuickActions();
+  const _QuickActions({required this.compact});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final nav = context.read<NavCubit>();
+    final actions = <(IconData, String, VoidCallback)>[
+      (
+        Icons.edit_note_rounded,
+        'New entry',
+        () => AppRouter.push(context, const JournalEditorScreen()),
+      ),
+      (Icons.mood_rounded, 'Log mood', () => showCheckInSheet(context)),
+      (
+        Icons.chat_bubble_outline_rounded,
+        'Talk',
+        () => context.read<NavCubit>().goTo(NavCubit.companion),
+      ),
+    ];
     return Row(
       children: [
-        Expanded(
-          child: _QuickAction(
-            icon: Icons.edit_note_rounded,
-            label: 'New entry',
-            onTap: () => AppRouter.push(context, const JournalEditorScreen()),
+        for (final (i, (icon, label, onTap)) in actions.indexed) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(
+            child: _QuickAction(
+              icon: icon,
+              label: label,
+              onTap: onTap,
+              compact: compact,
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _QuickAction(
-            icon: Icons.mood_rounded,
-            label: 'Log mood',
-            onTap: () => showCheckInSheet(context),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _QuickAction(
-            icon: Icons.chat_bubble_outline_rounded,
-            label: 'Talk',
-            onTap: () => nav.goTo(NavCubit.companion),
-          ),
-        ),
+        ],
       ],
     );
   }
@@ -373,92 +329,60 @@ class _QuickAction extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    required this.compact,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
 
+  /// Icon beside the label instead of above it.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return SoftCard(
+    final name = Text(label, style: context.text.labelMedium, softWrap: false);
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
       onTap: onTap,
-      raised: true,
-      radius: 20,
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-      child: Column(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: p.primary.withValues(alpha: 0.14),
-            ),
-            child: Icon(icon, color: p.accentText, size: 24),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            label,
-            style: context.text.labelMedium,
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecentEntries extends StatelessWidget {
-  const _RecentEntries({required this.entries});
-
-  /// Newest first (as kept by JournalCubit).
-  final List<JournalEntry> entries;
-
-  static const _limit = 5;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(
-          title: 'Recent entries',
-          actionLabel: entries.isEmpty ? null : 'See all',
-          onAction: () => context.read<NavCubit>().goTo(NavCubit.journal),
-        ),
-        const SizedBox(height: 12),
-        if (entries.isEmpty)
-          SoftCard(
-            muted: true,
-            child: Column(
-              children: [
-                Text(
-                  'Your entries will appear here.',
-                  style: context.text.bodyMedium?.copyWith(
-                    color: context.palette.textSecondary,
+      child: SoftCard(
+        onTap: onTap,
+        raised: true,
+        radius: 20,
+        padding: EdgeInsets.symmetric(vertical: compact ? 0 : 12, horizontal: 8),
+        child: compact
+            ? SizedBox(
+                height: 48,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      Icon(icon, color: p.accentText, size: 20),
+                      const SizedBox(width: 6),
+                      name,
+                    ],
                   ),
                 ),
-                const SizedBox(height: 14),
-                AppButton(
-                  label: 'Write your first entry',
-                  icon: Icons.edit_rounded,
-                  compact: true,
-                  expand: false,
-                  onPressed: () =>
-                      AppRouter.push(context, const JournalEditorScreen()),
-                ),
-              ],
-            ),
-          )
-        else
-          for (final e in entries.take(_limit))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: EntryCard(entry: e),
-            ),
-      ],
+              )
+            : Column(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: p.primary.withValues(alpha: 0.14),
+                    ),
+                    child: Icon(icon, color: p.accentText, size: 22),
+                  ),
+                  const SizedBox(height: 8),
+                  FittedBox(fit: BoxFit.scaleDown, child: name),
+                ],
+              ),
+      ),
     );
   }
 }

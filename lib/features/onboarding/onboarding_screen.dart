@@ -33,7 +33,7 @@ const _slides = <_Slide>[
   ),
   _Slide(
     'Someone to talk to',
-    'Alex is an AI companion for thinking out loud, as a friend or a calm, reflective guide. Not a substitute for professional care.',
+    'Alex is a calm, psychology-inspired AI companion who helps you make sense of what you feel. Not a substitute for professional care.',
     IllustrationKind.chat,
   ),
 ];

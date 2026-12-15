@@ -12,7 +12,6 @@ class ChatState {
     required this.conversationId,
     this.title = 'New conversation',
     this.isDraft = true,
-    this.mode = AlexMode.friend,
     this.messages = const [],
     this.messagesStatus = LoadStatus.ready,
     this.hasMore = false,
@@ -31,7 +30,6 @@ class ChatState {
   final String conversationId;
   final String title;
   final bool isDraft;
-  final AlexMode mode;
 
   final List<ChatMessage> messages;
   final LoadStatus messagesStatus;
@@ -51,7 +49,6 @@ class ChatState {
     String? conversationId,
     String? title,
     bool? isDraft,
-    AlexMode? mode,
     List<ChatMessage>? messages,
     LoadStatus? messagesStatus,
     bool? hasMore,
@@ -67,7 +64,6 @@ class ChatState {
       conversationId: conversationId ?? this.conversationId,
       title: title ?? this.title,
       isDraft: isDraft ?? this.isDraft,
-      mode: mode ?? this.mode,
       messages: messages ?? this.messages,
       messagesStatus: messagesStatus ?? this.messagesStatus,
       hasMore: hasMore ?? this.hasMore,
@@ -92,9 +88,7 @@ class ChatCubit extends Cubit<ChatState> {
   /// Starts listening to the signed-in user's conversations.
   Future<void> start() async {
     await _sessionsSub?.cancel();
-    emit(
-      ChatState(conversationId: _repository.newConversationId(), mode: state.mode),
-    );
+    emit(ChatState(conversationId: _repository.newConversationId()));
     _sessionsSub = _repository.watchSessions().listen(
       (sessions) {
         final current = sessions
@@ -174,7 +168,6 @@ class ChatCubit extends Cubit<ChatState> {
         conversationId: conversationId,
         clientMessageId: pending.id,
         text: pending.text,
-        mode: state.mode,
       );
       // The user may have switched conversations meanwhile.
       if (state.conversationId != conversationId) return;
@@ -217,27 +210,12 @@ class ChatCubit extends Cubit<ChatState> {
     );
   }
 
-  /// Switches mode. Takes effect from the next reply and is saved on the
-  /// conversation so reopening it restores the mode.
-  Future<void> setMode(AlexMode mode) async {
-    if (mode == state.mode) return;
-    emit(state.copyWith(mode: mode));
-    if (!state.isDraft) {
-      try {
-        await _repository.setMode(state.conversationId, mode);
-      } catch (_) {
-        // The next message also carries the mode, so the server catches up.
-      }
-    }
-  }
-
   void newChat() {
     emit(
       ChatState(
         status: state.status,
         sessions: state.sessions,
         conversationId: _repository.newConversationId(),
-        mode: state.mode,
       ),
     );
   }
@@ -252,7 +230,6 @@ class ChatCubit extends Cubit<ChatState> {
         conversationId: session.id,
         title: session.title,
         isDraft: false,
-        mode: session.mode,
         messagesStatus: LoadStatus.loading,
       ),
     );

@@ -195,15 +195,6 @@ class JournalState {
     }
     return count;
   }
-
-  /// Monday..Sunday of this week: true when a day has an entry.
-  List<bool> get weekDots {
-    final start = AppDates.startOfWeek(DateTime.now());
-    return List.generate(7, (i) {
-      final day = start.add(Duration(days: i));
-      return entries.any((e) => AppDates.isSameDay(e.createdAt, day));
-    });
-  }
 }
 
 class JournalCubit extends Cubit<JournalState> {

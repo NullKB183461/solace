@@ -121,8 +121,12 @@ To trigger the analysis by hand:
   repos: minutes are free, but schedules turn off after 60 days of no
   repo activity. Alternative: a free cron-job.org job calling the same URL
   with the same `Authorization` header.
-- **Groq free tier** rate-limits per minute. Replies and memory extraction
-  share `GROQ_ALEX_API_KEY`; 429s are retried, but heavy use will slow down.
+- **Groq**: check your account's limits at console.groq.com. On 2026-12-15
+  this one allowed only **100 requests a day** for `openai/gpt-oss-120b`,
+  shared by every key in the organization: all users, the nightly
+  reflections and local test scripts. A chat message uses one request, plus
+  one for a new conversation's title and one about every 4 messages for
+  memory. When it runs out, Alex can't reply until it refills.
 - **Spark Firestore**: 50k reads, 20k writes, 20k deletes per day.
 - **Alex message limits** (per user, both hosts): 8 messages a minute and
   200 a day (`limits` in `src/config.ts`). Messages that may signal a crisis

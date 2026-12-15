@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/core.dart';
 import '../../../core/safety/crisis_signal.dart';
-import '../../../data/data.dart';
 import '../../../shared/shared.dart';
 import '../../journal/ui/journal_editor_screen.dart';
 import '../cubit/chat_cubit.dart';
@@ -95,16 +94,6 @@ class _ChatScreenState extends State<ChatScreen> {
             return Column(
               children: [
                 _Header(state: s),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: ModeSelector(
-                    mode: s.mode,
-                    onChanged: (m) {
-                      Haptics.light();
-                      context.read<ChatCubit>().setMode(m);
-                    },
-                  ),
-                ),
                 if (_bannerVisible)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -149,7 +138,7 @@ class _ChatScreenState extends State<ChatScreen> {
         onRetry: context.read<ChatCubit>().retryLoadMessages,
       );
     }
-    if (s.messages.isEmpty) return _Welcome(mode: s.mode, onPick: _send);
+    if (s.messages.isEmpty) return _Welcome(onPick: _send);
     return _MessageList(state: s, controller: _scroll, onQuickReply: _send);
   }
 }
@@ -167,7 +156,7 @@ class _Header extends StatelessWidget {
     final status = state.typing
         ? 'Alex is thinking...'
         : state.isDraft
-        ? 'AI companion · ${state.mode.shortLabel} mode'
+        ? 'Psychology-inspired AI companion'
         : state.title;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -239,82 +228,6 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// Friend / Psychologist-inspired switch. Changes Alex's actual behaviour
-/// from the next reply, and is saved per conversation.
-class ModeSelector extends StatelessWidget {
-  const ModeSelector({super.key, required this.mode, required this.onChanged});
-
-  final AlexMode mode;
-  final ValueChanged<AlexMode> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return GlassPanel(
-      radius: 22,
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          for (final m in AlexMode.values)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: m == mode,
-                label: '${m.label} mode. ${m.blurb}',
-                child: Tooltip(
-                  message: m.blurb,
-                  child: PressableScale(
-                    onTap: () => onChanged(m),
-                    scale: 0.97,
-                    child: AnimatedContainer(
-                      duration: AppMotion.medium,
-                      curve: AppMotion.smooth,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 9,
-                        horizontal: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: m == mode
-                            ? p.primary.withValues(alpha: 0.18)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            m == AlexMode.friend
-                                ? Icons.favorite_border_rounded
-                                : Icons.psychology_outlined,
-                            size: 17,
-                            color: m == mode ? p.accentText : p.textSecondary,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              m.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.text.labelMedium?.copyWith(
-                                color: m == mode
-                                    ? p.accentText
-                                    : p.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _SafetyBanner extends StatelessWidget {
   const _SafetyBanner({required this.onClose, required this.onHelp});
 
@@ -373,14 +286,14 @@ class _SafetyBanner extends StatelessWidget {
 }
 
 class _Welcome extends StatelessWidget {
-  const _Welcome({required this.mode, required this.onPick});
+  const _Welcome({required this.onPick});
 
-  final AlexMode mode;
   final ValueChanged<String> onPick;
 
   @override
   Widget build(BuildContext context) {
     final text = context.text;
+    final p = context.palette;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(28, 8, 28, 16),
       child: Column(
@@ -395,15 +308,18 @@ class _Welcome extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            mode == AlexMode.friend
-                ? "I'm here to listen. Tell me about your day, vent, or just think out loud."
-                : "Let's slow down and look at what's on your mind together, at your pace.",
-            style: text.bodyLarge?.copyWith(
-              color: context.palette.textSecondary,
-            ),
+            "This is a calm space to slow down and look at what's on your "
+            'mind, one step at a time and at your pace.',
+            style: text.bodyLarge?.copyWith(color: p.textSecondary),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 26),
+          Text(
+            'Where would you like to start?',
+            style: text.titleSmall,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
           Wrap(
             alignment: WrapAlignment.center,
             spacing: 8,

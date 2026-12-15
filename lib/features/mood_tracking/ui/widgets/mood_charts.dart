@@ -14,19 +14,17 @@ class MoodWeekBars extends StatelessWidget {
     super.key,
     required this.scores,
     required this.start,
-    this.compact = false,
   });
 
   final List<double?> scores;
   final DateTime start;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final maxHeight = compact ? 46.0 : 120.0;
-    final barWidth = compact ? 12.0 : 26.0;
-    final faceSize = compact ? 0.0 : 20.0;
+    const maxHeight = 120.0;
+    const barWidth = 26.0;
+    const faceSize = 20.0;
     final today = DateTime.now();
     final still = MediaQuery.disableAnimationsOf(context);
 
@@ -74,18 +72,16 @@ class MoodWeekBars extends StatelessWidget {
                                   builder: (context, v, _) => Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      if (!compact) ...[
-                                        MoodFace(
-                                          mood: mood!,
-                                          size: faceSize - 2,
-                                        ),
-                                        const SizedBox(height: 2),
-                                      ],
+                                      MoodFace(
+                                        mood: mood!,
+                                        size: faceSize - 2,
+                                      ),
+                                      const SizedBox(height: 2),
                                       Container(
                                         width: barWidth,
                                         height: math.max(8.0, maxHeight * v),
                                         decoration: BoxDecoration(
-                                          color: moodColor(mood!),
+                                          color: moodColor(mood),
                                           borderRadius: BorderRadius.circular(
                                             barWidth,
                                           ),
@@ -101,7 +97,7 @@ class MoodWeekBars extends StatelessWidget {
                                 ),
                         ),
                       ),
-                      SizedBox(height: compact ? 6 : 8),
+                      const SizedBox(height: 8),
                       Text(
                         AppDates.initial(day),
                         style: context.text.labelSmall?.copyWith(

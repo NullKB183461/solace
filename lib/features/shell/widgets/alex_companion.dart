@@ -23,6 +23,7 @@ class AlexCompanion extends StatefulWidget {
     super.key,
     this.size = 58,
     this.bubbleOnLeft = true,
+    this.showBubble = true,
     this.animate = true,
   });
 
@@ -31,6 +32,9 @@ class AlexCompanion extends StatefulWidget {
   /// Which side of the orb the speech bubble sits on. Put it on the side
   /// facing the middle of the screen so it never runs off the edge.
   final bool bubbleOnLeft;
+
+  /// Set false where the bubble would cover something.
+  final bool showBubble;
 
   /// Set false while the companion is hidden to stop the ticker.
   final bool animate;
@@ -114,6 +118,7 @@ class _AlexCompanionState extends State<AlexCompanion>
               child: _Body(
                 size: size,
                 bubbleOnLeft: widget.bubbleOnLeft,
+                showBubble: widget.showBubble,
                 motion: motion,
               ),
               builder: (context, child) => Transform.translate(
@@ -133,11 +138,13 @@ class _Body extends StatelessWidget {
   const _Body({
     required this.size,
     required this.bubbleOnLeft,
+    required this.showBubble,
     required this.motion,
   });
 
   final double size;
   final bool bubbleOnLeft;
+  final bool showBubble;
   final _AlexMotion motion;
 
   @override
@@ -165,26 +172,27 @@ class _Body extends StatelessWidget {
             builder: (context, child) =>
                 Transform.scale(scale: motion.breath, child: child),
           ),
-          AnimatedPositioned(
-            duration: AppMotion.medium,
-            curve: AppMotion.smooth,
-            top: -AlexCompanion.overhangTop + 2,
-            left: bubbleOnLeft
-                ? -AlexCompanion.overhangSide + 2
-                : size + AlexCompanion.overhangSide - bubbleW - 2,
-            width: bubbleW,
-            height: bubbleH,
-            child: CustomPaint(
-              painter: _BubblePainter(
-                motion,
-                fill: p.surface,
-                stroke: p.border,
-                shadow: p.shadow,
-                dot: p.accentText,
-                tailRight: bubbleOnLeft,
+          if (showBubble)
+            AnimatedPositioned(
+              duration: AppMotion.medium,
+              curve: AppMotion.smooth,
+              top: -AlexCompanion.overhangTop + 2,
+              left: bubbleOnLeft
+                  ? -AlexCompanion.overhangSide + 2
+                  : size + AlexCompanion.overhangSide - bubbleW - 2,
+              width: bubbleW,
+              height: bubbleH,
+              child: CustomPaint(
+                painter: _BubblePainter(
+                  motion,
+                  fill: p.surface,
+                  stroke: p.border,
+                  shadow: p.shadow,
+                  dot: p.accentText,
+                  tailRight: bubbleOnLeft,
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

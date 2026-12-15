@@ -127,7 +127,6 @@ test("markdown is stripped from replies", () => {
 
 test("no memories -> prompt forbids claiming to remember", () => {
   const p = buildSystemPrompt(
-    "friend",
     { summary: null, memories: [], dailyNotes: [], todayLine: null },
     { crisis: false, userName: null, localTime: null },
   );
@@ -139,22 +138,30 @@ test(".env parser handles comments and quotes", () => {
   assert.deepEqual(env, { A: "1", B: "two", C: "three" });
 });
 
-test("mode changes the system prompt; memories and crisis addendum are injected", () => {
+test("Alex has one psychologically informed identity, with no conversation modes", () => {
+  const p = buildSystemPrompt(
+    { summary: null, memories: [], dailyNotes: [], todayLine: null },
+    { crisis: false, userName: null, localTime: null },
+  );
+  assert.match(p, /HOW YOU SUPPORT \(PSYCHOLOGICALLY INFORMED, NOT THERAPY\)/);
+  assert.match(p, /reflective, open questions/);
+  assert.doesNotMatch(p, /CURRENT MODE|FRIEND|Reddit/);
+});
+
+test("memories, summary and crisis addendum are injected into the prompt", () => {
   const ctx = {
     summary: "They talked about exams.",
     memories: [{ content: "The user has exams in December.", category: "life_event", basis: "stated" }],
     dailyNotes: ["2026-11-27: felt anxious about exams"],
     todayLine: null,
   };
-  const friend = buildSystemPrompt("friend", ctx, { crisis: false, userName: "Kai", localTime: "Friday 21:00" });
-  const psych = buildSystemPrompt("psychologist", ctx, { crisis: true, userName: null, localTime: null });
-  assert.match(friend, /CURRENT MODE: FRIEND/);
-  assert.doesNotMatch(friend, /PSYCHOLOGIST-INSPIRED/);
-  assert.match(psych, /CURRENT MODE: PSYCHOLOGIST-INSPIRED/);
-  assert.match(friend, /The user has exams in December/);
-  assert.match(friend, /They talked about exams/);
-  assert.match(psych, /IMPORTANT FOR THIS REPLY/);
-  assert.doesNotMatch(friend, /IMPORTANT FOR THIS REPLY/);
+  const calm = buildSystemPrompt(ctx, { crisis: false, userName: "Kai", localTime: "Friday 21:00" });
+  const crisis = buildSystemPrompt(ctx, { crisis: true, userName: null, localTime: null });
+  assert.match(calm, /The user's name is Kai/);
+  assert.match(calm, /The user has exams in December/);
+  assert.match(calm, /They talked about exams/);
+  assert.doesNotMatch(calm, /IMPORTANT FOR THIS REPLY/);
+  assert.match(crisis, /IMPORTANT FOR THIS REPLY/);
 });
 
 test("schemas reject malformed LLM output", () => {
@@ -198,7 +205,6 @@ test("deleting data needs a recent sign-in", () => {
 
 test("Alex's prompt guards against dependence and states its limits", () => {
   const p = buildSystemPrompt(
-    "psychologist",
     { summary: null, memories: [], dailyNotes: [], todayLine: null },
     { crisis: false, userName: null, localTime: null },
   );

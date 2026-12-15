@@ -672,11 +672,13 @@ class _JournalPart extends StatelessWidget {
           children: [
             Icon(Icons.check_circle_rounded, size: 18, color: p.success),
             const SizedBox(width: 8),
-            Text(
-              entries.length == 1
-                  ? 'Journal entry available'
-                  : '${entries.length} journal entries available',
-              style: text.titleSmall,
+            Expanded(
+              child: Text(
+                entries.length == 1
+                    ? 'Journal entry available'
+                    : '${entries.length} journal entries available',
+                style: text.titleSmall,
+              ),
             ),
           ],
         ),

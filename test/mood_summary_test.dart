@@ -115,6 +115,5 @@ void main() {
       start.add(const Duration(days: 2)),
       start.add(const Duration(days: 1)),
     ]);
-    expect(index.recentJournalDays(7), [start.add(const Duration(days: 1))]);
   });
 }

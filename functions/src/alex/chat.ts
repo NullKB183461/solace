@@ -3,7 +3,7 @@
  *
  *  authenticate -> load conversation + recent messages + summary
  *  -> retrieve long-term memories -> retrieve daily emotional context
- *  -> assemble system prompt for the conversation's mode -> call Alex LLM
+ *  -> assemble Alex's system prompt -> call Alex LLM
  *  -> save user + assistant messages and conversation metadata atomically
  *  -> (asynchronously, via Firestore trigger) memory extraction + summaries
  */
@@ -20,7 +20,7 @@ import { GROQ_ALEX_API_KEY, limits, models, REGION, secretValue } from "../confi
 import { defaultRetriever } from "../memory/retrieval";
 import { touchMemories } from "../memory/store";
 import { runAfterReply } from "../lib/background";
-import { buildSystemPrompt, ALEX_MODES, type AlexMode } from "./prompts";
+import { buildSystemPrompt } from "./prompts";
 import {
   loadDailyContext,
   loadRecentMessages,
@@ -31,13 +31,8 @@ import {
 export interface SendResult {
   conversationId: string;
   title: string;
-  mode: AlexMode;
   userMessage: { id: string; content: string; createdAt: string; index: number };
   assistantMessage: { id: string; content: string; createdAt: string; index: number; crisis: boolean };
-}
-
-function parseMode(value: unknown): AlexMode {
-  return ALEX_MODES.includes(value as AlexMode) ? (value as AlexMode) : "friend";
 }
 
 function localTimeLabel(now: Date, offsetMinutes: number): string {
@@ -57,7 +52,8 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
     if (text.length > limits.maxUserMessageChars) {
       throw new HttpsError("invalid-argument", "Message is too long.");
     }
-    const requestedMode = parseMode(data.mode);
+    // Older app versions also send a conversation "mode"; Alex has one
+    // identity now, so it is ignored.
     const clientMessageId = optionalId(data.clientMessageId, "clientMessageId");
     let conversationId = optionalId(data.conversationId, "conversationId");
 
@@ -103,7 +99,6 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
           return {
             conversationId,
             title,
-            mode: requestedMode,
             userMessage: serialize(existing),
             assistantMessage: serialize(reply),
           };
@@ -133,7 +128,6 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
     ]);
 
     const system = buildSystemPrompt(
-      requestedMode,
       {
         summary,
         memories: ranked.map((r) => ({
@@ -155,7 +149,7 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
         model: models.alex,
         purpose: "alex_reply",
         reasoningEffort: "low",
-        temperature: requestedMode === "friend" ? 0.85 : 0.6,
+        temperature: 0.6,
         maxTokens: 900,
         timeoutMs: 45000,
         maxRetries: 2,
@@ -192,14 +186,12 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
         index: count,
         createdAt,
         replyId: assistantMessageId,
-        mode: requestedMode,
       };
       const assistantDoc = {
         role: "assistant",
         content: reply,
         index: count + 1,
         createdAt: replyAt,
-        mode: requestedMode,
         meta: { memoryIds, dailyContextUsed: daily.notes.length, crisis },
       };
       tx.set(paths.messages(uid, conversationId!).doc(userMessageId), userDoc);
@@ -207,7 +199,6 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
 
       if (convSnap.exists) {
         tx.update(convRef, {
-          mode: requestedMode,
           updatedAt: replyAt,
           lastMessagePreview: clip(reply, 140),
           messageCount: FieldValue.increment(2),
@@ -217,7 +208,6 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
           ownerId: uid,
           title,
           titleSource: "auto",
-          mode: requestedMode,
           createdAt,
           updatedAt: replyAt,
           lastMessagePreview: clip(reply, 140),
@@ -252,7 +242,6 @@ export async function sendAlexMessageHandler(request: CallableRequest<unknown>):
     return {
       conversationId,
       title,
-      mode: requestedMode,
       userMessage: result.user,
       assistantMessage: result.assistant,
     };
