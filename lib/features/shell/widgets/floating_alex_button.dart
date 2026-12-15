@@ -35,7 +35,8 @@ class _FloatingAlexButtonState extends State<FloatingAlexButton> {
   static const _size = 58.0;
   static const _edge = 14.0;
 
-  /// On narrower screens the bubble would cover the text of Home's cards.
+  /// On narrower screens, or with larger text, the bubble would cover the
+  /// text of Home's cards.
   static const _bubbleWidth = 400.0;
   static const _prefSide = 'alex_button.right';
   static const _prefY = 'alex_button.y';
@@ -153,7 +154,9 @@ class _FloatingAlexButtonState extends State<FloatingAlexButton> {
                     child: AlexCompanion(
                       size: _size,
                       bubbleOnLeft: onRightHalf,
-                      showBubble: box.maxWidth >= _bubbleWidth,
+                      showBubble:
+                          box.maxWidth >=
+                          MediaQuery.textScalerOf(context).scale(_bubbleWidth),
                       animate: widget.active && !dragging,
                     ),
                   ),

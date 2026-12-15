@@ -10,11 +10,12 @@ import '../../../journal/cubit/journal_cubit.dart';
 import '../../../mood_tracking/ui/widgets/check_in_sheet.dart';
 import '../../../shell/nav_cubit.dart';
 
-/// Today's writing and today's mood, side by side.
+/// Today's writing, as a page filling with ink, and today's mood, as its
+/// face.
 ///
 /// The floating Alex companion rests over the bottom right corner, its
-/// bubble reaching a little further. That is why the art is at the bottom
-/// left, and why Mood, whose text is always short, is on the right.
+/// bubble reaching a little further. That is why Mood is on the right: its
+/// face sits at the left and leaves that corner empty.
 class TodayTiles extends StatelessWidget {
   const TodayTiles({
     super.key,
@@ -30,13 +31,10 @@ class TodayTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    final art = compact ? 36.0 : 46.0;
     final entry = today;
     final words = journal.todayWords;
     final goal = AppConfig.dailyWordGoal;
-    final progress = clamp01(words / goal);
-    final streak = journal.streak;
+    final art = compact ? 36.0 : 46.0;
 
     return IntrinsicHeight(
       child: Row(
@@ -46,16 +44,17 @@ class TodayTiles extends StatelessWidget {
             child: _Tile(
               compact: compact,
               title: "Today's writing",
-              summary: words >= goal
-                  ? 'Goal reached'
-                  : words > 0
-                  ? '$words of $goal words'
-                  // No pressure when there is no run of days.
-                  : streak < 2
-                  ? 'A few words is enough'
-                  : '$streak days in a row',
+              caption: words == 0
+                  ? 'A blank page'
+                  : words >= goal
+                  ? '$words words, goal reached'
+                  : '$words of $goal words',
               hint: 'Opens your journal',
-              art: _ProgressRing(progress: progress, size: art),
+              art: SizedBox(
+                height: art,
+                width: double.infinity,
+                child: _WrittenPage(progress: clamp01(words / goal)),
+              ),
               onTap: () => context.read<NavCubit>().goTo(NavCubit.journal),
             ),
           ),
@@ -66,25 +65,17 @@ class TodayTiles extends StatelessWidget {
               title: entry == null
                   ? 'How do you feel?'
                   : 'Feeling ${entry.mood.label.toLowerCase()}',
-              summary: entry == null
+              caption: entry == null
                   ? 'Check in'
                   : 'At ${AppDates.time(entry.date)}',
               hint: entry == null ? 'Opens the check-in' : 'Update your check-in',
               art: entry == null
-                  ? Container(
-                      width: art,
-                      height: art,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: p.primary.withValues(alpha: 0.14),
-                      ),
-                      child: Icon(
-                        Icons.add_reaction_outlined,
-                        size: art * 0.54,
-                        color: p.accentText,
-                      ),
+                  ? CustomPaint(
+                      size: Size.square(art),
+                      painter: _DashedCirclePainter(context.palette.plum),
                     )
                   : MoodFace(mood: entry.mood, size: art),
+              clearOfAlex: true,
               onTap: () => showCheckInSheet(context),
             ),
           ),
@@ -97,26 +88,37 @@ class TodayTiles extends StatelessWidget {
 class _Tile extends StatelessWidget {
   const _Tile({
     required this.title,
-    required this.summary,
+    required this.caption,
     required this.hint,
     required this.art,
     required this.onTap,
     required this.compact,
+    this.clearOfAlex = false,
   });
 
   final String title;
-  final String summary;
+  final String caption;
   final String hint;
   final Widget art;
   final VoidCallback onTap;
   final bool compact;
 
+  /// Keeps the caption out from under the companion.
+  final bool clearOfAlex;
+
   @override
   Widget build(BuildContext context) {
     final text = context.text;
+    // One line each, shrinking if it must. softWrap off: also one line when
+    // asked how tall it needs to be.
+    Widget line(String s, TextStyle? style) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(s, style: style, softWrap: false),
+    );
     return Semantics(
       button: true,
-      label: '$title. $summary',
+      label: '$title. $caption',
       hint: hint,
       excludeSemantics: true,
       onTap: onTap,
@@ -126,16 +128,10 @@ class _Tile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // softWrap off: one line also when asked how tall it needs to be.
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(title, style: text.titleMedium, softWrap: false),
-            ),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(summary, style: text.bodySmall, softWrap: false),
+            line(title, text.titleMedium),
+            Padding(
+              padding: EdgeInsets.only(right: clearOfAlex ? 44 : 0),
+              child: line(caption, text.bodySmall),
             ),
             SizedBox(height: compact ? 6 : 10),
             art,
@@ -146,12 +142,12 @@ class _Tile extends StatelessWidget {
   }
 }
 
-/// Today's words toward the daily goal.
-class _ProgressRing extends StatelessWidget {
-  const _ProgressRing({required this.progress, required this.size});
+/// Ruled lines that fill with ink, left to right and top to bottom, as the
+/// day's words approach the goal.
+class _WrittenPage extends StatelessWidget {
+  const _WrittenPage({required this.progress});
 
   final double progress;
-  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -160,47 +156,80 @@ class _ProgressRing extends StatelessWidget {
       tween: Tween<double>(begin: 0, end: progress),
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
-          : const Duration(milliseconds: 1000),
+          : const Duration(milliseconds: 900),
       curve: Curves.easeOutCubic,
       builder: (context, v, _) => CustomPaint(
-        size: Size.square(size),
-        painter: _RingPainter(progress: v, color: p.primary, track: p.border),
+        painter: _PagePainter(progress: v, ink: p.primary, rule: p.border),
       ),
     );
   }
 }
 
-class _RingPainter extends CustomPainter {
-  _RingPainter({
+class _PagePainter extends CustomPainter {
+  const _PagePainter({
     required this.progress,
-    required this.color,
-    required this.track,
+    required this.ink,
+    required this.rule,
   });
 
+  static const _lines = 4;
+
   final double progress;
-  final Color color, track;
+  final Color ink, rule;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 6.0;
-    final rect = (Offset.zero & size).deflate(stroke / 2);
-    final base = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, -math.pi / 2, math.pi * 2, false, base..color = track);
-    if (progress > 0) {
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        math.pi * 2 * progress,
-        false,
-        base..color = color,
+    final gap = size.height / _lines;
+    for (var i = 0; i < _lines; i++) {
+      final y = gap * (i + 0.6);
+      canvas.drawLine(
+        Offset(0, y),
+        Offset(size.width, y),
+        Paint()
+          ..color = rule
+          ..strokeWidth = 1.5,
       );
+      final written = (progress * _lines - i).clamp(0.0, 1.0);
+      if (written > 0) {
+        canvas.drawLine(
+          Offset(1.5, y),
+          Offset(math.max(1.5, size.width * written - 1.5), y),
+          Paint()
+            ..color = ink
+            ..strokeWidth = 3
+            ..strokeCap = StrokeCap.round,
+        );
+      }
     }
   }
 
   @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.progress != progress || old.color != color || old.track != track;
+  bool shouldRepaint(_PagePainter old) =>
+      old.progress != progress || old.ink != ink || old.rule != rule;
+}
+
+/// Where today's face will be.
+class _DashedCirclePainter extends CustomPainter {
+  const _DashedCirclePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 2.0;
+    const dashes = 14;
+    const step = math.pi * 2 / dashes;
+    final rect = (Offset.zero & size).deflate(stroke);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < dashes; i++) {
+      canvas.drawArc(rect, step * i, step * 0.5, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedCirclePainter old) => old.color != color;
 }
