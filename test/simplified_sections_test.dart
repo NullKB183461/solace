@@ -12,9 +12,11 @@ import 'package:solace/features/ai_companion/ui/chat_screen.dart';
 import 'package:solace/features/authentication/cubit/auth_cubit.dart';
 import 'package:solace/features/home/cubit/quote_cubit.dart';
 import 'package:solace/features/home/ui/home_screen.dart';
+import 'package:solace/features/home/ui/widgets/quick_actions.dart';
 import 'package:solace/features/home/ui/widgets/quote_card.dart';
 import 'package:solace/features/home/ui/widgets/week_strip.dart';
 import 'package:solace/features/journal/cubit/journal_cubit.dart';
+import 'package:solace/features/journal/ui/journal_editor_screen.dart';
 import 'package:solace/features/mood_tracking/cubit/insight_cubit.dart';
 import 'package:solace/features/mood_tracking/cubit/mood_cubit.dart';
 import 'package:solace/features/mood_tracking/ui/mood_screen.dart';
@@ -26,6 +28,7 @@ import 'package:solace/features/settings/cubit/settings_cubit.dart';
 import 'package:solace/features/shell/nav_cubit.dart';
 import 'package:solace/features/shell/widgets/alex_companion.dart';
 import 'package:solace/features/shell/widgets/floating_alex_button.dart';
+import 'package:solace/shared/shared.dart';
 
 import 'support/fakes.dart';
 
@@ -169,7 +172,10 @@ void main() {
     await settle(tester);
   }
 
-  const options = ['How are you feeling?', 'Calendar', 'Insights', 'History'];
+  const options = ['Today', 'Calendar', 'Insights', 'History'];
+
+  /// An option on the Mood hub, by its name.
+  Finder option(String name) => find.bySemanticsLabel(RegExp('^$name\\. '));
 
   group('Mood hub', () {
     for (final (name, palette) in [
@@ -200,14 +206,7 @@ void main() {
               expect(tester.takeException(), isNull);
               expect(find.byType(Scrollable), findsNothing);
               for (final o in options) {
-                final box = tester.getRect(
-                  find.ancestor(
-                    of: find.text(o),
-                    matching: find.byWidgetPredicate(
-                      (w) => w is Semantics && w.properties.button == true,
-                    ),
-                  ).first,
-                );
+                final box = tester.getRect(option(o));
                 expect(box.height, greaterThanOrEqualTo(48), reason: o);
                 expect(
                   box.bottom,
@@ -234,12 +233,12 @@ void main() {
       expect(find.text('My entry'), findsNothing);
 
       for (final (label, type) in [
-        ('How are you feeling?', MoodTodayScreen),
+        ('Today', MoodTodayScreen),
         ('Calendar', MoodCalendarScreen),
         ('Insights', MoodInsightsScreen),
         ('History', MoodHistoryScreen),
       ]) {
-        await tester.tap(find.text(label).first);
+        await tester.tap(option(label));
         await settle(tester);
         expect(find.byType(type), findsOneWidget, reason: label);
         expect(tester.takeException(), isNull);
@@ -260,8 +259,57 @@ void main() {
       await tester.tap(find.byTooltip('Back'));
       await settle(tester);
       expect(find.text('Feeling calm'), findsOneWidget);
-      expect(find.text('Week average: Calm'), findsOneWidget);
-      expect(find.text('1 day this month'), findsOneWidget);
+      expect(find.text('1 day so far'), findsOneWidget);
+      // One check-in is too little to call it "mostly" anything.
+      expect(find.text('Just getting started'), findsOneWidget);
+    });
+
+    testWidgets('History names the latest days', (tester) async {
+      final now = DateTime.now();
+      for (final ago in [0, 1, 40]) {
+        journals.saved.add(
+          entry(id: 'h$ago', at: DateTime(now.year, now.month, now.day - ago)),
+        );
+      }
+      await pump(tester, const MoodScreen());
+      final old = AppDates.shortDate(
+        DateTime(now.year, now.month, now.day - 40),
+      );
+      expect(find.text('Today, yesterday, $old'), findsOneWidget);
+    });
+
+    testWidgets('Insights names the most common mood, or says it is mixed', (
+      tester,
+    ) async {
+      void log(List<Mood> days) {
+        moods.saved.clear();
+        for (final (i, m) in days.indexed) {
+          moods.saved.add(
+            MoodEntry(
+              id: 'd$i',
+              mood: m,
+              date: DateTime.now().subtract(Duration(days: i)),
+            ),
+          );
+        }
+      }
+
+      log([Mood.calm, Mood.low, Mood.calm, Mood.joyful]);
+      await pump(tester, const MoodScreen());
+      expect(
+        find.bySemanticsLabel('Insights. Mostly calm, last 30 days'),
+        findsOneWidget,
+      );
+
+      await pump(tester, const SizedBox());
+      log([Mood.calm, Mood.low, Mood.joyful]);
+      await pump(tester, const MoodScreen(key: ValueKey('second')));
+      await tester
+          .element(find.byType(MoodScreen))
+          .read<MoodCubit>()
+          .load();
+      await settle(tester);
+      expect(find.text('A mix of moods'), findsOneWidget);
     });
 
     testWidgets('Insights switches between week and 30 days', (tester) async {
@@ -360,6 +408,45 @@ void main() {
       }
     }
 
+    testWidgets('the buttons open the editor, the check-in and Alex', (
+      tester,
+    ) async {
+      await pump(tester, const HomeScreen());
+      final actions = find.byType(QuickActions);
+      Finder button(String name) =>
+          find.descendant(of: actions, matching: find.text(name));
+      expect(
+        find.descendant(of: actions, matching: find.byType(MoodFace)),
+        findsNWidgets(5),
+      );
+      final nav = tester.element(actions).read<NavCubit>();
+
+      await tester.tap(button('Log mood'));
+      await settle(tester);
+      expect(find.text('How are you feeling today?'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await settle(tester);
+
+      await tester.tap(button('Talk'));
+      await settle(tester);
+      expect(nav.state, NavCubit.companion);
+
+      await tester.tap(button('New entry'));
+      await settle(tester);
+      expect(find.byType(JournalEditorScreen), findsOneWidget);
+    });
+
+    testWidgets('on a small phone the buttons are words only', (tester) async {
+      await pump(tester, const HomeScreen(), size: const Size(360, 640));
+      final actions = find.byType(QuickActions);
+      expect(
+        find.descendant(of: actions, matching: find.byType(MoodFace)),
+        findsNothing,
+      );
+      expect(find.text('New entry'), findsOneWidget);
+      expect(tester.getSize(actions).height, greaterThanOrEqualTo(48));
+    });
+
     testWidgets('shows the week, opens a day and the calendar', (tester) async {
       logSomeDays();
       await pump(tester, const HomeScreen());
@@ -416,12 +503,17 @@ void main() {
     testWidgets('the resting Alex button covers no text or day', (
       tester,
     ) async {
-      logSomeDays();
+      // The longest mood word.
+      moods.saved.add(
+        MoodEntry(id: 's', mood: Mood.stressed, date: DateTime.now()),
+      );
       SharedPreferences.setMockInitialValues({});
-      for (final size in const [
-        Size(360, 640),
-        Size(390, 844),
-        Size(412, 915),
+      for (final (size, scale) in const [
+        (Size(360, 640), 1.0),
+        (Size(360, 640), 1.3),
+        (Size(390, 844), 1.0),
+        (Size(412, 915), 1.0),
+        (Size(412, 915), 1.3),
       ]) {
         await pump(
           tester,
@@ -437,6 +529,7 @@ void main() {
             ],
           ),
           size: size,
+          scale: scale,
           padding: const EdgeInsets.only(top: 24, bottom: 24),
         );
         final button = tester.getRect(find.bySemanticsLabel('Talk to Alex'));
@@ -444,25 +537,29 @@ void main() {
         final bubble = tester
             .widget<AlexCompanion>(find.byType(AlexCompanion))
             .showBubble;
-        expect(bubble, size.width >= 400);
-        final alex = Rect.fromLTRB(
-          button.left - (bubble ? AlexCompanion.overhangSide : 0),
-          button.top - (bubble ? AlexCompanion.overhangTop : 0),
-          button.right,
-          button.bottom,
-        );
+        expect(bubble, size.width >= 400 * scale);
+        final covered = [
+          button,
+          if (bubble)
+            Rect.fromLTRB(
+              button.left - AlexCompanion.overhangSide,
+              button.top - AlexCompanion.overhangTop,
+              button.left + 6,
+              button.top + 2,
+            ),
+        ];
         for (final f in [
           find.text("Today's writing"),
-          find.textContaining('words'),
-          find.textContaining('Feeling '),
+          find.text('A blank page'),
+          find.text('Feeling stressed'),
           find.textContaining('At '),
           find.byType(WeekStrip),
         ]) {
           expect(f, findsOneWidget);
           expect(
-            tester.getRect(f).overlaps(alex),
+            covered.any(tester.getRect(f).overlaps),
             isFalse,
-            reason: '$f at $size',
+            reason: '$f at $size, text x$scale',
           );
         }
       }

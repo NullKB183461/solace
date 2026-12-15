@@ -8,12 +8,13 @@ import '../../../data/data.dart';
 import '../../../shared/shared.dart';
 import '../../journal/cubit/journal_cubit.dart';
 import '../cubit/mood_cubit.dart';
+import '../cubit/mood_stats.dart';
 import 'sections/mood_calendar_screen.dart';
 import 'sections/mood_history_screen.dart';
 import 'sections/mood_insights_screen.dart';
 import 'sections/mood_today_screen.dart';
 import 'widgets/day_index.dart';
-import 'widgets/mood_day_label.dart';
+import 'widgets/mood_previews.dart';
 
 /// The Mood tab: a hub that always fits the screen. Each option shows a
 /// one-line live summary and opens its own page (Today, Calendar, Insights,
@@ -78,7 +79,6 @@ class MoodScreen extends StatelessWidget {
     MoodState mood,
     JournalState journal,
   ) {
-    final p = context.palette;
     final now = DateTime.now();
     final today = mood.today;
     final index = DayIndex(moods: mood.entries, journals: journal.entries);
@@ -87,75 +87,114 @@ class MoodScreen extends StatelessWidget {
     for (var d = 1; d <= now.day; d++) {
       if (index.hasActivity(DateTime(now.year, now.month, d))) loggedDays++;
     }
-    final weekStart = AppDates.startOfWeek(now);
-    final average = mood.stats.average(
-      mood.stats.between(weekStart, weekStart.add(const Duration(days: 7))),
-    );
-    final recent = index.recentDays(1);
+    final days = '$loggedDays ${loggedDays == 1 ? 'day' : 'days'}';
+    final recent = index.recentDays(3);
+
+    // The last 30 days, as on the Insights page.
+    final start = AppDates.dateOnly(now).subtract(const Duration(days: 29));
+    final logs = mood.stats.between(start, start.add(const Duration(days: 30)));
+    final counts = mood.stats.distribution(logs);
+    final most = counts.values.fold(0, math.max);
+    final common = [
+      for (final m in Mood.scale)
+        if (counts[m] == most) m,
+    ];
+    final insight = switch (common) {
+      _ when logs.isEmpty => 'Check in to see patterns',
+      // Too little to call it "mostly" anything.
+      _ when logs.length < MoodSummary.minDaysForTrend => 'Just getting started',
+      [final only] => 'Mostly ${only.label.toLowerCase()}',
+      _ => 'A mix of moods',
+    };
 
     return [
       _Option(
-        title: today == null
+        title: 'Today',
+        headline: today == null
             ? 'How are you feeling?'
             : 'Feeling ${today.mood.label.toLowerCase()}',
-        summary: mood.status == LoadStatus.error && today == null
+        caption: mood.status == LoadStatus.error && today == null
             ? "Couldn't load today's check-in. Open to try again."
             : today == null
             ? 'Check in with one tap'
             : 'Checked in at ${AppDates.time(today.date)}',
-        icon: Icons.mood_rounded,
-        tint: p.primary,
+        summary: today == null
+            ? 'How are you feeling?'
+            : 'Feeling ${today.mood.label.toLowerCase()}, '
+                  'at ${AppDates.time(today.date)}',
         page: const MoodTodayScreen(),
       ),
       _Option(
         title: 'Calendar',
-        summary: loggedDays == 0
-            ? 'Your days at a glance'
-            : '$loggedDays ${loggedDays == 1 ? 'day' : 'days'} this month',
-        icon: Icons.calendar_month_rounded,
-        tint: p.accent,
+        headline: AppDates.monthShort(now),
+        caption: loggedDays == 0 ? 'Your days fill in here' : '$days so far',
+        summary: '$days in ${AppDates.month(now)}',
+        preview: MonthDots(index: index, today: now),
         page: const MoodCalendarScreen(),
       ),
       _Option(
         title: 'Insights',
-        summary: average == null
-            ? 'Patterns in your week'
-            : 'Week average: ${Mood.fromScore(average).label}',
-        icon: Icons.insights_rounded,
-        tint: p.gold,
+        headline: '30 days',
+        caption: insight,
+        summary: logs.isEmpty ? insight : '$insight, last 30 days',
+        preview: MoodBars(counts: counts),
         page: const MoodInsightsScreen(),
       ),
       _Option(
         title: 'History',
-        summary: recent.isEmpty
-            ? 'Look back on your recent days'
-            : 'Latest: ${moodDayLabel(recent.first)}',
-        icon: Icons.history_rounded,
-        tint: p.plum,
+        caption: _latest(recent, now),
+        summary: _latest(recent, now),
         page: const MoodHistoryScreen(),
       ),
     ];
+  }
+
+  /// "Today, yesterday, Sunday": the latest recorded days, by name within
+  /// the last week, else by date.
+  static String _latest(List<DateTime> days, DateTime now) {
+    if (days.isEmpty) return 'Nothing yet';
+    final today = AppDates.dateOnly(now);
+    final names = [
+      for (final d in days)
+        switch (today.difference(d).inDays) {
+          0 => 'today',
+          1 => 'yesterday',
+          < 7 => AppDates.weekday(d),
+          _ => AppDates.shortDate(d),
+        },
+    ];
+    final text = names.join(', ');
+    return text[0].toUpperCase() + text.substring(1);
   }
 }
 
 class _Option {
   const _Option({
     required this.title,
+    required this.caption,
     required this.summary,
-    required this.icon,
-    required this.tint,
     required this.page,
+    this.headline = '',
+    this.preview,
   });
 
   final String title;
+
+  /// Today: the large line. Calendar and Insights: the period, top right.
+  final String headline;
+  final String caption;
+
+  /// What it says right now in one line, for plain rows and screen readers.
   final String summary;
-  final IconData icon;
-  final Color tint;
+
+  /// A miniature of the page, drawn from the user's own days.
+  final Widget? preview;
   final Widget page;
 }
 
-/// Lays the options out in the space there is: Today large, Calendar and
-/// Insights side by side, History below. On short screens or with large
+/// Lays the options out: Today large, Calendar and Insights side by side,
+/// History below. Cards grow with the screen only up to a point, so a tall
+/// phone shows sky rather than empty cards. On short screens or with large
 /// text they become equal rows, so nothing overflows or needs scrolling.
 class _Hub extends StatelessWidget {
   const _Hub({required this.options, required this.today});
@@ -171,8 +210,13 @@ class _Hub extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     return LayoutBuilder(
       builder: (context, box) {
-        final roomy = scale <= 1.3 && box.maxHeight >= 190 + 200 * scale;
-        if (!roomy) {
+        // The least each part needs at this text size.
+        final hero = 28 + 98 * scale;
+        final tiles = 46 + 122 * scale;
+        final history = 54 * scale;
+        final spare = box.maxHeight - hero - tiles - history - 2 * _gap;
+
+        if (scale > 1.3 || spare < 0) {
           return Column(
             children: [
               for (final (i, o) in options.indexed) ...[
@@ -186,8 +230,8 @@ class _Hub extends StatelessWidget {
         }
         return Column(
           children: [
-            Expanded(
-              flex: 10,
+            SizedBox(
+              height: math.min(200, hero + spare * 0.35),
               child: _OptionCard(
                 option: options[0],
                 highlighted: true,
@@ -195,9 +239,11 @@ class _Hub extends StatelessWidget {
               ),
             ),
             const SizedBox(height: _gap),
-            Expanded(
-              flex: 10,
+            SizedBox(
+              // A month of dots needs no more than this at any width.
+              height: math.min(math.max(222, tiles), tiles + spare * 0.5),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final (i, o) in options.sublist(1, 3).indexed) ...[
                     if (i > 0) const SizedBox(width: _gap),
@@ -212,11 +258,11 @@ class _Hub extends StatelessWidget {
               ),
             ),
             const SizedBox(height: _gap),
-            Expanded(
-              flex: 5,
+            SizedBox(
+              height: math.min(76, history + spare * 0.15),
               child: _OptionCard(
                 option: options[3],
-                child: _RowContent(option: options[3]),
+                child: _LineContent(option: options[3]),
               ),
             ),
           ],
@@ -301,14 +347,14 @@ class _TodayContent extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      option.title,
+                      option.headline,
                       style: text.headlineSmall,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      option.summary,
+                      option.caption,
                       style: text.bodySmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -332,6 +378,7 @@ class _TodayContent extends StatelessWidget {
   }
 }
 
+/// Name and period, the miniature, and what it adds up to.
 class _TileContent extends StatelessWidget {
   const _TileContent({required this.option});
 
@@ -341,24 +388,48 @@ class _TileContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = context.text;
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Badge(option: option, size: 44),
-          const Spacer(),
-          Text(
-            option.title,
-            style: text.titleLarge,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          Row(
+            children: [
+              Expanded(child: _OneLine(option.title, style: text.titleMedium)),
+              const SizedBox(width: 8),
+              Text(option.headline, style: text.bodySmall),
+            ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            option.summary,
-            style: text.bodySmall,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+          const SizedBox(height: 8),
+          Expanded(child: option.preview ?? const SizedBox.shrink()),
+          const SizedBox(height: 8),
+          _OneLine(option.caption, style: text.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+/// Name on the left, its latest days on the right.
+class _LineContent extends StatelessWidget {
+  const _LineContent({required this.option});
+
+  final _Option option;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = context.text;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Text(option.title, style: text.titleMedium),
+          const SizedBox(width: 16),
+          Expanded(
+            child: _OneLine(
+              option.caption,
+              style: text.bodySmall,
+              alignment: Alignment.centerRight,
+            ),
           ),
         ],
       ),
@@ -366,6 +437,7 @@ class _TileContent extends StatelessWidget {
   }
 }
 
+/// Short screens and large text: the name, and what it says if it fits.
 class _RowContent extends StatelessWidget {
   const _RowContent({required this.option});
 
@@ -380,16 +452,13 @@ class _RowContent extends StatelessWidget {
         scaler.scale(s?.fontSize ?? 14) * (s?.height ?? 1.4);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
       child: LayoutBuilder(
         builder: (context, box) {
-          // The summary is a nicety: drop it before anything gets clipped.
           final showSummary =
               box.maxHeight >= line(text.titleMedium) + line(text.bodySmall) + 4;
           return Row(
             children: [
-              _Badge(option: option, size: math.min(44, box.maxHeight)),
-              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -398,11 +467,7 @@ class _RowContent extends StatelessWidget {
                     // Shrinks a little rather than clipping when space is
                     // really tight.
                     Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(option.title, style: text.titleMedium),
-                      ),
+                      child: _OneLine(option.title, style: text.titleMedium),
                     ),
                     if (showSummary)
                       Text(
@@ -423,23 +488,22 @@ class _RowContent extends StatelessWidget {
   }
 }
 
-class _Badge extends StatelessWidget {
-  const _Badge({required this.option, required this.size});
+/// A single line that shrinks to fit instead of wrapping or clipping.
+class _OneLine extends StatelessWidget {
+  const _OneLine(
+    this.text, {
+    this.style,
+    this.alignment = Alignment.centerLeft,
+  });
 
-  final _Option option;
-  final double size;
+  final String text;
+  final TextStyle? style;
+  final Alignment alignment;
 
   @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: option.tint.withValues(alpha: p.isDark ? 0.22 : 0.28),
-      ),
-      child: Icon(option.icon, size: size * 0.52, color: p.textPrimary),
-    );
-  }
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: alignment,
+    child: Text(text, style: style, softWrap: false),
+  );
 }

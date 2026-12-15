@@ -10,13 +10,12 @@ import '../../../data/data.dart';
 import '../../../shared/shared.dart';
 import '../../authentication/cubit/auth_cubit.dart';
 import '../../journal/cubit/journal_cubit.dart';
-import '../../journal/ui/journal_editor_screen.dart';
 import '../../mood_tracking/cubit/mood_cubit.dart';
-import '../../mood_tracking/ui/widgets/check_in_sheet.dart';
 import '../../mood_tracking/ui/widgets/day_index.dart';
 import '../../shell/nav_cubit.dart';
 import '../cubit/quote_cubit.dart';
 import 'widgets/home_skeleton.dart';
+import 'widgets/quick_actions.dart';
 import 'widgets/quote_card.dart';
 import 'widgets/today_tiles.dart';
 import 'widgets/week_strip.dart';
@@ -137,7 +136,7 @@ class HomeScreen extends StatelessWidget {
                             ),
                             SizedBox(height: gap),
                             if (density != _Density.tight) ...[
-                              _enter(_QuickActions(compact: compact), 1),
+                              _enter(QuickActions(compact: compact), 1),
                               SizedBox(height: gap),
                             ],
                             _enter(
@@ -282,107 +281,6 @@ class _Header extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _QuickActions extends StatelessWidget {
-  const _QuickActions({required this.compact});
-
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final actions = <(IconData, String, VoidCallback)>[
-      (
-        Icons.edit_note_rounded,
-        'New entry',
-        () => AppRouter.push(context, const JournalEditorScreen()),
-      ),
-      (Icons.mood_rounded, 'Log mood', () => showCheckInSheet(context)),
-      (
-        Icons.chat_bubble_outline_rounded,
-        'Talk',
-        () => context.read<NavCubit>().goTo(NavCubit.companion),
-      ),
-    ];
-    return Row(
-      children: [
-        for (final (i, (icon, label, onTap)) in actions.indexed) ...[
-          if (i > 0) const SizedBox(width: 10),
-          Expanded(
-            child: _QuickAction(
-              icon: icon,
-              label: label,
-              onTap: onTap,
-              compact: compact,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    required this.compact,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  /// Icon beside the label instead of above it.
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final name = Text(label, style: context.text.labelMedium, softWrap: false);
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: SoftCard(
-        onTap: onTap,
-        raised: true,
-        radius: 20,
-        padding: EdgeInsets.symmetric(vertical: compact ? 0 : 12, horizontal: 8),
-        child: compact
-            ? SizedBox(
-                height: 48,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    children: [
-                      Icon(icon, color: p.accentText, size: 20),
-                      const SizedBox(width: 6),
-                      name,
-                    ],
-                  ),
-                ),
-              )
-            : Column(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: p.primary.withValues(alpha: 0.14),
-                    ),
-                    child: Icon(icon, color: p.accentText, size: 22),
-                  ),
-                  const SizedBox(height: 8),
-                  FittedBox(fit: BoxFit.scaleDown, child: name),
-                ],
-              ),
-      ),
     );
   }
 }

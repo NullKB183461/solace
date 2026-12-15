@@ -1,6 +1,8 @@
 # Implementation report: simplified Alex, Home and Mood
 
-15 December 2026, branch `integrating-backend`. Not yet committed or deployed.
+15 December 2026, branch `integrating-backend`. Version 1.0.0+3 was merged and
+deployed the same day. The card redesign below came after it and is not yet
+committed.
 
 ## Summary
 
@@ -55,16 +57,38 @@
   has a scroll area inside another.
 - Swiping between months no longer competes with swiping between tabs.
 
+### Card redesign (after 1.0.0+3)
+
+The mood and writing cards on Home, and Calendar, Insights and History in
+Mood, no longer use a stock icon in a tinted circle over empty space. Each
+shows a small version of the user's own content:
+
+- Today's writing: four ruled lines that fill with ink toward the daily goal.
+- Today's mood: its face, or a dashed circle before the first check-in.
+- New entry, Log mood and Talk: small drawings (a page being written, the five
+  mood faces, a speech bubble) instead of icons in circles. Words only on
+  small phones.
+- Calendar: this month as dots in the mood colours, with today ringed. Days
+  with only a journal entry are grey.
+- Insights: a bar for each mood over the last 30 days. It says "Mostly ..."
+  only from 3 check-ins on, and "A mix of moods" when none leads.
+- History: the names of the three latest recorded days.
+- The Mood cards stop growing at a set height, so tall phones show sky below
+  them instead of empty cards.
+- On small phones with larger text, Mood uses plain text rows.
+- Alex's speech bubble is also hidden with larger text, where it would cover
+  a card title.
+
 ## Files
 
 | Area | Files |
 | --- | --- |
-| New | `lib/features/mood_tracking/ui/sections/` (`mood_today_screen`, `mood_calendar_screen`, `mood_insights_screen`, `mood_history_screen`), `.../ui/widgets/mood_day_label.dart`, `lib/features/home/ui/widgets/` (`quote_card`, `today_tiles`, `week_strip`), `test/simplified_sections_test.dart`, this report |
+| New | `lib/features/mood_tracking/ui/sections/` (`mood_today_screen`, `mood_calendar_screen`, `mood_insights_screen`, `mood_history_screen`), `.../ui/widgets/mood_day_label.dart`, `lib/features/home/ui/widgets/` (`quote_card`, `quick_actions`, `today_tiles`, `week_strip`), `test/simplified_sections_test.dart`, this report |
 | Deleted | `lib/data/models/alex_mode.dart`, `mood_summary_card`, `daily_progress_card` |
 | Alex (app) | `chat_screen`, `conversation_history_panel`, `support_sheet`, `chat_cubit`, `firebase_chat`, `chat_message`, `chat_repository`, `ai_chat_service`, `data.dart`, `app_content`, `onboarding_screen` |
 | Alex (server) | `functions/src/alex/prompts.ts`, `functions/src/alex/chat.ts`, `firestore.rules` |
 | Home | `home_screen`, `home_skeleton`, `quote_cubit`, `alex_companion`, `floating_alex_button`, `journal_cubit` (unused getter removed), `mood_charts` and `today_check_in` (unused options removed) |
-| Mood | `mood_screen` (rewritten as the hub), `day_details`, `day_index`, `today_check_in` |
+| Mood | `mood_screen` (rewritten as the hub), `day_details`, `day_index`, `today_check_in`, `mood_day_label`, `mood_previews` (new) |
 | Shared | `app_tokens`, `main_shell` (one spacing value moved, quote refresh on reopening), `pubspec.yaml` (unused `cupertino_icons` removed) |
 | Tests and docs | `logic.test.ts`, `alex-guardrails.mjs`, `emulator-e2e.mjs`, `isolation-test.mjs`, `mood_summary_test`, `fakes`, `README.md`, `data-protection.md`, `FREE-HOSTING.md` |
 
@@ -84,7 +108,7 @@
 | Check | Result |
 | --- | --- |
 | `flutter analyze` | No issues |
-| App tests | 203 of 203 pass, 66 of them new |
+| App tests | 207 of 207 pass, 70 of them new |
 | Mood hub: 5 screen sizes, 3 text sizes, light and dark | All 30 fit, with no scrolling and clear of the navigation bar |
 | Home: 9 combinations of screen and text size, light and dark | All fit without scrolling, down to 360x640 with 1.3x text |
 | Backend unit tests | 23 of 23 pass |
@@ -93,8 +117,7 @@
 | Alex's behaviour, real model | Last prompt run twice: 56 of 56, then 54 of 56. One miss was a check that didn't recognise a correct reply; the other was a second question in one reply. Both checks were then relaxed and have **not** been re-run |
 | End-to-end with real AI | **No fully passing run.** 54 passed and 6 failed. Three failures were a missing secret in my setup (the scheduler was re-checked separately and works). Three were a text match that missed "habit-tracker" written with a special hyphen; the log shows the memory was corrected. The re-run stopped when the daily AI quota ran out |
 
-Not tested: a real phone, a release build of this version, and the live
-server, since nothing is deployed.
+Not tested by me: a real phone, and Alex on the live server.
 
 ## Remaining issues
 
@@ -115,9 +138,13 @@ server, since nothing is deployed.
 
 ## Going live, in this order
 
+Done for 1.0.0+3, except that the rules deployment could not be confirmed from
+the project. The card redesign needs only a new commit and APK (1.0.0+4); it
+changes nothing on the server.
+
 1. `firebase deploy --only firestore`, so new chats can be renamed.
 2. Commit, push and merge into `main`; Vercel deploys the server.
-3. Raise the version in `pubspec.yaml` (now `1.0.0+2`), then build the APK.
+3. Raise the version in `pubspec.yaml`, then build the APK.
 
 The server must go before the app: the current live server treats a message
 without a mode as Friend mode.

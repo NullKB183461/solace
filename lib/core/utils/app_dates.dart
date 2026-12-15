@@ -14,6 +14,9 @@ class AppDates {
   static String longDate(DateTime d) => DateFormat('MMMM d, y').format(d);
   static String time(DateTime d) => DateFormat('h:mm a').format(d);
   static String monthYear(DateTime d) => DateFormat('MMMM yyyy').format(d);
+  static String month(DateTime d) => DateFormat('MMMM').format(d);
+  static String monthShort(DateTime d) => DateFormat('MMM').format(d);
+  static String weekday(DateTime d) => DateFormat('EEEE').format(d);
   static String weekdayShort(DateTime d) => DateFormat('EEE').format(d);
 
   static DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
