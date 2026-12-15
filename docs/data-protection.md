@@ -66,7 +66,7 @@ verified caller (below), never from request data.
 | Sign out | Profile | Warns about drafts and unsynced changes, clears the offline copy at the next start, cancels reminders | Delete drafts (they stay until saved, discarded or the account is deleted) |
 
 Alex's support sheet (header button, always available) has crisis guidance,
-what Alex is and isn't, the two modes, and a link to memories. A support card
+what Alex is and isn't, how Alex supports you, and a link to memories. A support card
 also appears in the chat when a message may signal a crisis, even if Alex
 can't reply.
 

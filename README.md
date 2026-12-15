@@ -11,17 +11,17 @@ with a Firebase backend and a small TypeScript server for the AI features.
 
 ## Features
 
-- **Home**: a daily quote, today's mood (or a quick check-in), a daily
-  writing goal with the week at a glance, your latest reflection, recent
-  entries and quick actions. A floating Alex shortcut you can drag anywhere.
+- **Home**: one screen without scrolling: a daily quote, quick actions, your
+  last 7 days, today's mood and a daily writing goal. A floating Alex
+  shortcut you can drag anywhere.
 - **Journal**: entries with a title, mood, category and tags; search, filters
   and sorting; drafts saved on the device as you write; swipe to delete with
   undo.
-- **Mood**: one-tap check-ins with emotions and notes, a calendar of past
-  days, and a nightly AI reflection on each day.
-- **Talk (Alex)**: chat in two modes, *Friend* (casual and warm) or
-  *Psychologist-inspired* (calmer, structured ideas, not therapy). Alex
-  remembers things you share, and you can see, correct or delete every
+- **Mood**: a hub that opens Today (one-tap check-ins with emotions and
+  notes), Calendar (past days, each with a nightly AI reflection), Insights
+  and History.
+- **Talk (Alex)**: a calm, psychology-inspired AI companion that listens,
+  reflects and offers practical ideas (not therapy). Alex remembers things you share, and you can see, correct or delete every
   memory. Crisis resources are always one tap away.
 - **Privacy**: hide entry previews, export all your data as one file, delete
   all your data or your account (password-confirmed). See

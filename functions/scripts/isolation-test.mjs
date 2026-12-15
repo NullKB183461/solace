@@ -107,12 +107,19 @@ const journal = () => ({
 });
 const mood = () => ({ mood: "low", emotions: ["Tired"], note: "private note", date: new Date(), createdAt: new Date(), updatedAt: new Date() });
 
+const RENAME_MASK = "updateMask.fieldPaths=title&updateMask.fieldPaths=titleSource";
+
 /** Server-owned data the backend would normally create. */
 async function seedServerData(uid) {
   const now = Timestamp.now();
   await paths.conversation(uid, "conv000001").set({
-    ownerId: uid, title: "Chat", titleSource: "auto", mode: "friend", createdAt: now, updatedAt: now,
+    ownerId: uid, title: "Chat", titleSource: "auto", createdAt: now, updatedAt: now,
     lastMessagePreview: "private reply", messageCount: 2, summary: null, summaryMessageCount: 0, memoryCursor: 0, schemaVersion: 1,
+  });
+  // A conversation from before Alex had a single identity (legacy "mode").
+  await paths.conversation(uid, "conv000002").set({
+    ownerId: uid, title: "Old chat", titleSource: "auto", mode: "friend", createdAt: now, updatedAt: now,
+    lastMessagePreview: "", messageCount: 0, summary: null, summaryMessageCount: 0, memoryCursor: 0, schemaVersion: 1,
   });
   await paths.messages(uid, "conv000001").doc("msg0000001").set({ role: "user", content: "private message", index: 0, createdAt: now });
   await paths.memories(uid).doc("mem0000001").set({
@@ -171,10 +178,13 @@ async function main() {
   check("other user cannot delete a mood", (await remove(B, `users/${A.uid}/moods/m1`)) === 403);
   check("other user cannot change a profile", (await write(B, `users/${A.uid}`, profile(A, "Hacked"))) === 403);
   check("other user cannot rename a conversation",
-    (await write(B, `users/${A.uid}/conversations/conv000001`, { title: "x", titleSource: "user", mode: "friend" })) === 403);
+    (await write(B, `users/${A.uid}/conversations/conv000001?${RENAME_MASK}`, { title: "x", titleSource: "user" })) === 403);
   check("journal still there after attempts", (await db.doc(`users/${A.uid}/journals/j1`).get()).get("content") === "private text");
 
   // --------------------------------------------- rules: server-owned data
+  check("owner can rename a conversation", (await write(A, `users/${A.uid}/conversations/conv000001?${RENAME_MASK}`, { title: "Renamed", titleSource: "user" })) === 200);
+  check("owner can rename an old conversation that has a mode", (await write(A, `users/${A.uid}/conversations/conv000002?${RENAME_MASK}`, { title: "Renamed old", titleSource: "user" })) === 200);
+  check("clients can no longer set a conversation mode", (await write(A, `users/${A.uid}/conversations/conv000001?updateMask.fieldPaths=mode`, { mode: "friend" })) === 403);
   check("owner cannot create conversations", (await write(A, `users/${A.uid}/conversations/c2`, { title: "x" })) === 403);
   check("owner cannot write messages", (await write(A, `users/${A.uid}/conversations/conv000001/messages/m2`, { content: "x" })) === 403);
   check("owner cannot write memories", (await write(A, `users/${A.uid}/memories/m2`, { content: "x" })) === 403);
@@ -230,9 +240,10 @@ async function main() {
   // ------------------------------------------------ backend: rate limit
   const today = new Date().toISOString().slice(0, 10);
   await paths.user(A.uid).collection("limits").doc("alex").set({ minuteStart: 0, minuteCount: 0, day: today, dayCount: 10_000 });
+  // Older app versions still send a mode; it is ignored.
   const limited = await call(A, "sendAlexMessage", { text: "hello there", mode: "friend", clientMessageId: "client00001" });
   check("message limit stops sending before any AI call", limited.status_name === "RESOURCE_EXHAUSTED", JSON.stringify(limited));
-  check("a limited message is not stored", (await paths.conversations(A.uid).get()).size === 1);
+  check("a limited message is not stored", (await paths.conversations(A.uid).get()).size === 2); // the two seeded ones
 
   // -------------------------------------------- backend: delete account
   const del = await call(A, "deleteMyData", { scope: "account" });

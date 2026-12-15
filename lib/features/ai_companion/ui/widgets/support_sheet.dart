@@ -67,16 +67,15 @@ class _SupportSheet extends StatelessWidget {
                 "service, and it doesn't diagnose or treat anything.",
           ),
           const _Block(
-            icon: Icons.tune_rounded,
-            title: 'The two modes',
+            icon: Icons.psychology_outlined,
+            title: 'How Alex supports you',
             body:
-                'Friend: casual, warm conversation, like texting a kind '
-                'friend.\n'
-                'Psychologist-inspired: calmer and more structured, with '
-                'everyday techniques like reframing and grounding. It draws '
-                "on psychology, but it isn't therapy.\n"
-                'In both, Alex encourages you to lean on the people in your '
-                'life and on professionals when things are hard.',
+                'Alex listens, reflects back what it hears, and helps you '
+                'look at thoughts and feelings with ideas drawn from '
+                'psychology, like reframing a worry or grounding yourself '
+                'when things feel like too much. It draws on psychology, but '
+                "it isn't therapy. Alex encourages you to lean on the people "
+                'in your life and on professionals when things are hard.',
           ),
           if (onMemories != null)
             AppButton(

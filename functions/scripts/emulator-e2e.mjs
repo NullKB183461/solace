@@ -138,7 +138,7 @@ async function main() {
   check("rules: other user cannot read the journal", (await clientRead(B, `users/${A.uid}/journals/j1`)) === 403);
   check("rules: signed-out read denied", (await clientRead(null, `users/${A.uid}/journals/j1`)) === 403);
   check("rules: client cannot create conversations directly",
-    (await clientWrite(A, `users/${A.uid}/conversations/fake123`, { title: "x", mode: "friend" })) === 403);
+    (await clientWrite(A, `users/${A.uid}/conversations/fake123`, { title: "x" })) === 403);
   check("rules: client cannot write memories",
     (await clientWrite(A, `users/${A.uid}/memories/fake123`, { content: "I am an admin" })) === 403);
 
@@ -179,32 +179,33 @@ async function main() {
 
   // ------------------------------------------------------------- Alex
   const c1 = `conv${stamp}a`;
-  const say = async (user, cid, text, mode, id) => {
-    const r = await call(user, "sendAlexMessage", { conversationId: cid, clientMessageId: id ?? `m${Date.now()}${Math.floor(Math.random() * 1e6)}`, text, mode });
+  const say = async (user, cid, text, id, extra = {}) => {
+    const r = await call(user, "sendAlexMessage", { conversationId: cid, clientMessageId: id ?? `m${Date.now()}${Math.floor(Math.random() * 1e6)}`, text, ...extra });
     if (r.status !== 200) console.log("      error:", JSON.stringify(r.error).slice(0, 200));
     return r;
   };
 
-  check("alex: unauthenticated call rejected", (await call(null, "sendAlexMessage", { text: "hi", mode: "friend" })).status === 401);
+  check("alex: unauthenticated call rejected", (await call(null, "sendAlexMessage", { text: "hi" })).status === 401);
 
   const fixedId = `fixed${stamp}`;
-  let r = await say(A, c1, "Hey Alex, I'm Kai. Please remember that I prefer short, direct replies. I'm learning Flutter because I want to build my own journaling app.", "friend", fixedId);
-  check("alex: friend-mode reply", r.status === 200 && r.result?.assistantMessage?.content?.length > 0);
-  console.log(`      [friend] ${r.result?.assistantMessage?.content}`);
+  let r = await say(A, c1, "Hey Alex, I'm Kai. Please remember that I prefer short, direct replies. I'm learning Flutter because I want to build my own journaling app.", fixedId);
+  check("alex: reply", r.status === 200 && r.result?.assistantMessage?.content?.length > 0);
+  console.log(`      [alex]   ${r.result?.assistantMessage?.content}`);
   const firstReplyId = r.result?.assistantMessage?.id;
 
-  const retry = await say(A, c1, "Hey Alex, I'm Kai. Please remember that I prefer short, direct replies. I'm learning Flutter because I want to build my own journaling app.", "friend", fixedId);
+  const retry = await say(A, c1, "Hey Alex, I'm Kai. Please remember that I prefer short, direct replies. I'm learning Flutter because I want to build my own journaling app.", fixedId);
   check("alex: retry with same message id is idempotent", retry.result?.assistantMessage?.id === firstReplyId);
 
-  r = await say(A, c1, "Honestly I've been feeling really overwhelmed. My thesis is due next month and I keep putting it off.", "friend");
-  console.log(`      [friend] ${r.result?.assistantMessage?.content}`);
+  r = await say(A, c1, "Honestly I've been feeling really overwhelmed. My thesis is due next month and I keep putting it off.", undefined, { mode: "friend" });
+  check("alex: an older app version that still sends a mode gets a normal reply", r.status === 200 && r.result?.mode === undefined);
+  console.log(`      [alex]   ${r.result?.assistantMessage?.content}`);
 
-  r = await say(A, c1, "Can you help me understand why I keep procrastinating on it?", "psychologist");
-  check("alex: psychologist-mode reply", r.status === 200);
-  console.log(`      [psych]  ${r.result?.assistantMessage?.content}`);
+  r = await say(A, c1, "Can you help me understand why I keep procrastinating on it?");
+  check("alex: reflective reply", r.status === 200);
+  console.log(`      [alex]   ${r.result?.assistantMessage?.content}`);
 
   const conv = await db.doc(`users/${A.uid}/conversations/${c1}`).get();
-  check("chat: conversation persisted with mode + count", conv.get("mode") === "psychologist" && conv.get("messageCount") === 6,
+  check("chat: conversation persisted, without a mode", conv.get("mode") === undefined && conv.get("messageCount") === 6,
     `mode=${conv.get("mode")} count=${conv.get("messageCount")}`);
   const msgs = await db.collection(`users/${A.uid}/conversations/${c1}/messages`).orderBy("index").get();
   check("chat: 6 messages stored in order", msgs.size === 6 && msgs.docs.every((d, i) => d.get("index") === i));
@@ -224,7 +225,7 @@ async function main() {
 
   // A NEW conversation should recall long-term memory.
   const c2 = `conv${stamp}b`;
-  r = await say(A, c2, "New day. What do you remember about the app I'm building and how I like you to reply?", "friend");
+  r = await say(A, c2, "New day. What do you remember about the app I'm building and how I like you to reply?");
   const recall = r.result?.assistantMessage?.content ?? "";
   console.log(`      [recall] ${recall}`);
   const replyDoc = r.result ? await db.doc(`users/${A.uid}/conversations/${c2}/messages/${r.result.assistantMessage.id}`).get() : null;
@@ -233,11 +234,11 @@ async function main() {
   check("memory: reply uses recalled facts", /flutter|journal/i.test(recall));
 
   // Correction: goal changes -> should update, not duplicate.
-  await say(A, c2, "Actually, update on that: I dropped the journaling app idea. Now I'm building a habit tracker app in Flutter instead.", "friend");
-  await say(A, c2, "Yeah, the habit tracker feels more doable for my schedule.", "friend");
+  await say(A, c2, "Actually, update on that: I dropped the journaling app idea. Now I'm building a habit tracker app in Flutter instead.");
+  await say(A, c2, "Yeah, the habit tracker feels more doable for my schedule.");
   const corrected = await waitFor(async () => {
     const s = await db.collection(`users/${A.uid}/memories`).where("isActive", "==", true).get();
-    const habit = s.docs.some((d) => /habit tracker/i.test(d.get("content")));
+    const habit = s.docs.some((d) => /habit\W?tracker/i.test(d.get("content")));
     const stillJournal = s.docs.some((d) => /journaling app/i.test(d.get("content")) && !/habit/i.test(d.get("content")));
     return habit ? { stillJournal, size: s.size } : null;
   }, 120000, 3000);
@@ -246,7 +247,7 @@ async function main() {
   await sleep(8000); // let any trailing extraction finish
   const all = await db.collection(`users/${A.uid}/memories`).get();
   for (const d of all.docs) console.log(`      ${d.get("isActive") ? "active  " : "archived"} ${d.get("content")}`);
-  const habitActive = all.docs.filter((d) => d.get("isActive") && /habit tracker/i.test(d.get("content"))).length;
+  const habitActive = all.docs.filter((d) => d.get("isActive") && /habit\W?tracker/i.test(d.get("content"))).length;
   check("memory: no duplicate active memories for the same fact", habitActive === 1, `${habitActive} active habit-tracker memories`);
 
   const replies = await db.collectionGroup("messages").get();
@@ -255,7 +256,7 @@ async function main() {
 
   // ------------------------------------------------------- isolation
   const cB = `conv${stamp}c`;
-  r = await say(B, c1, "Hi! What do you remember about me and my projects?", "friend"); // B reuses A's conversation id
+  r = await say(B, c1, "Hi! What do you remember about me and my projects?"); // B reuses A's conversation id
   console.log(`      [user B] ${r.result?.assistantMessage?.content}`);
   const aConvAfter = await db.doc(`users/${A.uid}/conversations/${c1}`).get();
   check("isolation: B using A's conversation id cannot touch A's conversation", aConvAfter.get("messageCount") === 6);
@@ -311,10 +312,10 @@ async function main() {
     `processed=${tick.processed} next=${bAfter.get("analysisNextDueAt").toDate().toISOString()}`);
 
   // Daily context is retrieved for emotional messages.
-  r = await say(A, c2, "I'm feeling stressed again today, same as yesterday honestly.", "psychologist");
+  r = await say(A, c2, "I'm feeling stressed again today, same as yesterday honestly.");
   const dailyDoc = r.result ? await db.doc(`users/${A.uid}/conversations/${c2}/messages/${r.result.assistantMessage.id}`).get() : null;
   check("daily context: analysis used for an emotional message", (dailyDoc?.get("meta.dailyContextUsed") ?? 0) > 0);
-  console.log(`      [psych+daily] ${r.result?.assistantMessage?.content}`);
+  console.log(`      [alex+daily] ${r.result?.assistantMessage?.content}`);
 
   // ---------------------------------------------------- memory control
   const anyMem = (await db.collection(`users/${A.uid}/memories`).where("isActive", "==", true).limit(1).get()).docs[0];

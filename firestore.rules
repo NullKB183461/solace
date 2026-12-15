@@ -120,14 +120,14 @@ service cloud.firestore {
 
       // ------------------------------------------------------- conversations
       // Created and appended to only by sendAlexMessage. The owner may rename
-      // a conversation or switch its mode; deletion goes through a function
-      // (recursive delete of messages).
+      // a conversation; deletion goes through a function (recursive delete of
+      // messages). Older conversations may still carry a legacy 'mode' field;
+      // nothing reads it, and clients can no longer write it.
       match /conversations/{conversationId} {
         allow read: if isOwner(uid);
         allow create, delete: if false;
         allow update: if isOwner(uid)
-          && changedOnly(['title', 'titleSource', 'mode'])
-          && data().mode in ['friend', 'psychologist']
+          && changedOnly(['title', 'titleSource'])
           && str(data().title, 1, 80)
           && (!('title' in data().diff(resource.data).affectedKeys())
               || data().titleSource == 'user');

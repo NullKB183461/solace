@@ -1,4 +1,3 @@
-import '../models/alex_mode.dart';
 import '../models/chat_message.dart';
 
 class AiServiceException implements Exception {
@@ -16,14 +15,12 @@ class AlexReply {
   const AlexReply({
     required this.conversationId,
     required this.title,
-    required this.mode,
     required this.userMessage,
     required this.assistantMessage,
   });
 
   final String conversationId;
   final String title;
-  final AlexMode mode;
   final ChatMessage userMessage;
   final ChatMessage assistantMessage;
 }
@@ -37,6 +34,5 @@ abstract class AiChatService {
     required String conversationId,
     required String clientMessageId,
     required String text,
-    required AlexMode mode,
   });
 }

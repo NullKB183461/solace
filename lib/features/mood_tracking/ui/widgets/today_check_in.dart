@@ -11,12 +11,9 @@ import 'check_in_sheet.dart';
 /// note can be added afterwards, never required. Once checked in, shows the
 /// mood with a way to add details or change it.
 ///
-/// Used on Home and at the top of the Mood tab so both behave the same.
+/// Used in Mood > Today.
 class TodayCheckIn extends StatefulWidget {
-  const TodayCheckIn({super.key, this.compact = false});
-
-  /// Smaller faces for the Home card.
-  final bool compact;
+  const TodayCheckIn({super.key});
 
   @override
   State<TodayCheckIn> createState() => _TodayCheckInState();
@@ -101,7 +98,6 @@ class _TodayCheckInState extends State<TodayCheckIn> {
           ),
           const SizedBox(height: 14),
           MoodSelector(
-            compact: widget.compact,
             selected: _saving,
             onChanged: _quickLog,
           ),
@@ -120,7 +116,7 @@ class _TodayCheckInState extends State<TodayCheckIn> {
       children: [
         Row(
           children: [
-            MoodFace(mood: today.mood, size: widget.compact ? 56 : 60),
+            MoodFace(mood: today.mood, size: 60),
             const SizedBox(width: 16),
             Expanded(
               child: Column(

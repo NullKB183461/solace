@@ -297,9 +297,7 @@ class _SessionTile extends StatelessWidget {
               child: Row(
                 children: [
                   Icon(
-                    session.mode == AlexMode.friend
-                        ? Icons.favorite_border_rounded
-                        : Icons.psychology_outlined,
+                    Icons.chat_bubble_outline_rounded,
                     size: 18,
                     color: p.plum,
                   ),

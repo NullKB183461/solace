@@ -27,10 +27,6 @@ class FloatingAlexButton extends StatefulWidget {
   /// False while the button is hidden; pauses its animation.
   final bool active;
 
-  /// Bottom padding a scrolling screen behind the button should add so its
-  /// last item can scroll clear of the resting companion.
-  static const contentClearance = _FloatingAlexButtonState._size + 16;
-
   @override
   State<FloatingAlexButton> createState() => _FloatingAlexButtonState();
 }
@@ -38,6 +34,9 @@ class FloatingAlexButton extends StatefulWidget {
 class _FloatingAlexButtonState extends State<FloatingAlexButton> {
   static const _size = 58.0;
   static const _edge = 14.0;
+
+  /// On narrower screens the bubble would cover the text of Home's cards.
+  static const _bubbleWidth = 400.0;
   static const _prefSide = 'alex_button.right';
   static const _prefY = 'alex_button.y';
 
@@ -154,6 +153,7 @@ class _FloatingAlexButtonState extends State<FloatingAlexButton> {
                     child: AlexCompanion(
                       size: _size,
                       bubbleOnLeft: onRightHalf,
+                      showBubble: box.maxWidth >= _bubbleWidth,
                       animate: widget.active && !dragging,
                     ),
                   ),

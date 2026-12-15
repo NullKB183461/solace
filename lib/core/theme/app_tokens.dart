@@ -14,6 +14,10 @@ class AppSpacing {
   /// Space left at the bottom of tab screens so the floating nav bar
   /// never covers content.
   static const double navClearance = 112;
+
+  /// Space the navigation bar takes above the bottom safe area
+  /// (12 margin + ~60 bar), plus a small gap.
+  static const double navBarReserve = 86;
 }
 
 class AppRadius {

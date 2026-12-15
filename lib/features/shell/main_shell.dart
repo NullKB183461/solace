@@ -7,6 +7,7 @@ import '../../core/core.dart';
 import '../../core/di/app_dependencies.dart';
 import '../../data/services/notification_service.dart';
 import '../ai_companion/ui/chat_screen.dart';
+import '../home/cubit/quote_cubit.dart';
 import '../home/ui/home_screen.dart';
 import '../journal/ui/journal_list_screen.dart';
 import '../mood_tracking/cubit/insight_cubit.dart';
@@ -22,10 +23,6 @@ import 'widgets/tab_pager.dart';
 /// bar.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
-
-  /// Space the navigation bar takes above the bottom safe area
-  /// (12 margin + ~60 bar), plus a small gap.
-  static const navBarReserve = 86.0;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -54,6 +51,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // reflection if the scheduler missed it. Throttled in the cubit.
     if (state == AppLifecycleState.resumed) {
       context.read<InsightCubit>().syncWithServer();
+      // Home has no pull-to-refresh: a new day's quote arrives this way.
+      context.read<QuoteCubit>().refreshIfExpired();
     }
   }
 
@@ -135,7 +134,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                           active: showAlex,
                           bottomReserved:
                               MediaQuery.of(context).padding.bottom +
-                              MainShell.navBarReserve,
+                              AppSpacing.navBarReserve,
                           onPressed: () =>
                               context.read<NavCubit>().goTo(NavCubit.companion),
                         ),

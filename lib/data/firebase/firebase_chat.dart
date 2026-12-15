@@ -4,7 +4,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
 import '../../core/backend/backend_callable.dart';
-import '../models/alex_mode.dart';
 import '../models/chat_message.dart';
 import '../repositories/chat_repository.dart';
 import '../repositories/settings_repository.dart';
@@ -45,12 +44,6 @@ class FirestoreChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> setMode(String conversationId, AlexMode mode) =>
-      FirebaseSession.commit(
-        _col.doc(conversationId).update({'mode': mode.wire}),
-      );
-
-  @override
   Future<void> rename(String conversationId, String title) =>
       FirebaseSession.commit(
         _col.doc(conversationId).update({
@@ -76,7 +69,6 @@ class FirestoreChatRepository implements ChatRepository {
       title: (data['title'] as String?)?.trim().isNotEmpty == true
           ? data['title'] as String
           : 'New conversation',
-      mode: AlexMode.fromWire(data['mode']),
       updatedAt: readDate(data['updatedAt']) ?? DateTime.now(),
       preview: (data['lastMessagePreview'] as String?) ?? '',
       messageCount: (data['messageCount'] as num?)?.toInt() ?? 0,
@@ -106,7 +98,6 @@ class CloudAlexService implements AiChatService {
     required String conversationId,
     required String clientMessageId,
     required String text,
-    required AlexMode mode,
   }) async {
     try {
       final result = await _functions
@@ -118,13 +109,11 @@ class CloudAlexService implements AiChatService {
             'conversationId': conversationId,
             'clientMessageId': clientMessageId,
             'text': text,
-            'mode': mode.wire,
           });
       final data = Map<String, dynamic>.from(result.data);
       return AlexReply(
         conversationId: data['conversationId'] as String,
         title: (data['title'] as String?) ?? 'New conversation',
-        mode: AlexMode.fromWire(data['mode']),
         userMessage: _message(data['userMessage'], isUser: true),
         assistantMessage: _message(data['assistantMessage'], isUser: false),
       );
@@ -221,7 +210,6 @@ class CloudAccountDataService implements AccountDataService {
         conversations.add({
           'id': c.id,
           'title': data['title'],
-          'mode': data['mode'],
           'createdAt': _plain(data['createdAt']),
           'updatedAt': _plain(data['updatedAt']),
           'messages': [

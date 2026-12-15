@@ -1,5 +1,3 @@
-import 'alex_mode.dart';
-
 enum MessageStatus { sent, sending, failed }
 
 class ChatMessage {
@@ -42,7 +40,6 @@ class ChatSession {
   const ChatSession({
     required this.id,
     required this.title,
-    required this.mode,
     required this.updatedAt,
     this.preview = '',
     this.messageCount = 0,
@@ -50,7 +47,6 @@ class ChatSession {
 
   final String id;
   final String title;
-  final AlexMode mode;
   final DateTime updatedAt;
   final String preview;
   final int messageCount;
